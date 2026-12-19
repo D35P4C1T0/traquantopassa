@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { getStationBoard } from '#lib/server/station-board-service.js';
+import { getStationBoard } from '#lib/server/boards.js';
 export async function GET({ params, url }) {
 	return json(
 		await getStationBoard(

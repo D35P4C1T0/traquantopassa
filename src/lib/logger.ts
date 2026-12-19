@@ -1,23 +1,7 @@
-function log(level: string, message: string, ...args: unknown[]) {
-	// @ts-expect-error
-	const fn = console[level.toLowerCase()];
-	fn(`${new Date().toISOString()} [${level}] ${message}`, ...args);
+function logger(level: 'info' | 'warn' | 'error') {
+	return (message: string, ...args: unknown[]) =>
+		console[level](`${new Date().toISOString()} [${level.toUpperCase()}] ${message}`, ...args);
 }
-
-function info(message: string) {
-	log('INFO', message);
-}
-
-function warn(message: string) {
-	log('WARN', message);
-}
-
-function error(message: string, e?: unknown) {
-	log('ERROR', message, e);
-}
-
-function debug(message: string) {
-	log('DEBUG', message);
-}
-
-export { info, warn, error, debug };
+export const info = logger('info');
+export const warn = logger('warn');
+export const error = logger('error');

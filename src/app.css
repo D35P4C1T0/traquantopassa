@@ -5,63 +5,55 @@
 		Inter Variable, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
 		'Segoe UI Symbol', 'Noto Color Emoji';
 
-	--animate-train: 2s train infinite step-end; /* train departing */
-	--animate-spin-forward: 1s spin-forward 1;
-	--animate-spin-backward: 1s spin-backward 1;
-
-	--text-mid: 0.9375rem;
-
 	--breakpoint-xs: 420px;
+}
 
-	@keyframes train {
-		0% {
-			margin-left: 0;
+@media (prefers-reduced-motion: no-preference) {
+	@keyframes reveal {
+		from {
+			opacity: 0;
 		}
+	}
+	@keyframes progress {
+		from {
+			transform: scaleX(0);
+		}
+		to {
+			transform: scaleX(0.92);
+		}
+	}
+	@keyframes signal {
 		50% {
-			margin-left: 5px;
-		}
-		100% {
-			margin-left: 0;
+			opacity: 0.45;
 		}
 	}
-
-	@keyframes spin-forward {
-		0% {
-			rotate: 0deg;
-		}
-		100% {
-			rotate: 360deg;
-		}
+	.navigation-progress {
+		animation: progress 4s cubic-bezier(0.15, 0.7, 0.25, 1) 150ms both;
 	}
-
-	@keyframes spin-backward {
-		0% {
-			rotate: 0deg;
-		}
-		100% {
-			rotate: -360deg;
-		}
+	dialog[open],
+	.trip-detail {
+		animation: reveal 130ms ease-out;
 	}
-}
-
-/*
-  The default border color has changed to `currentcolor` in Tailwind CSS v4,
-  so we've added these compatibility styles to make sure everything still
-  looks the same as it did with Tailwind CSS v3.
-
-  If we ever want to remove these styles, we need to add an explicit border
-  color utility to any element that depends on these defaults.
-*/
-@layer base {
-	*,
-	::after,
-	::before,
-	::backdrop,
-	::file-selector-button {
-		border-color: var(--color-gray-200, currentcolor);
+	.live-signal {
+		animation: signal 800ms ease-in-out 2;
+	}
+	button > svg,
+	button[aria-haspopup] > span,
+	.switch-tabs a > svg {
+		transition: transform 130ms ease-out;
+	}
+	button:active > svg,
+	button[aria-haspopup]:active > span,
+	.switch-tabs a:active > svg {
+		transform: scale(0.92);
+	}
+	.switch-tabs > [aria-pressed],
+	.switch-tabs > a {
+		transition:
+			color 120ms,
+			border-color 120ms;
 	}
 }
-
 @layer base {
 	html {
 		scrollbar-gutter: stable;
@@ -95,11 +87,27 @@
 @theme {
 	--color-background: #141518;
 	--color-card: #202126;
-	--color-primary: #bdb1ff;
-	--color-primary-foreground: #221941;
+	--color-primary: var(--color-amber-400);
+	--color-primary-foreground: #211906;
 	--color-secondary: #303138;
 	--color-accent: #383942;
 	--color-muted-foreground: #adadb9;
 	--color-input: #454650;
-	--color-ring: #bdb1ff;
+	--color-ring: var(--color-amber-400);
+}
+
+@layer components {
+	.page-title {
+		@apply text-[clamp(1.7rem,8vw,2.4rem)] leading-tight font-bold tracking-[-0.05em] wrap-anywhere;
+	}
+	.switch-tabs {
+		@apply flex border-b border-white/15;
+	}
+	.switch-tabs > :is(a, button) {
+		@apply -mb-px flex min-h-12 flex-1 items-center justify-center gap-1.5 border-b-2 border-transparent text-sm font-medium text-neutral-400 no-underline hover:text-white;
+	}
+	.switch-tabs > :is([aria-current], [aria-pressed='true']) {
+		color: inherit;
+		border-color: currentColor;
+	}
 }

@@ -34,11 +34,18 @@ try {
 	]) {
 		const response = await fetch(base + path);
 		assert.equal(response.status, 200, path);
+		if (path === '/' || path === '/api/stops/90001') {
+			assert.equal(response.headers.get('content-encoding'), 'gzip');
+			assert.match(response.headers.get('vary'), /Accept-Encoding/i);
+		}
 		const body = await response.text();
 		assert.ok(!body.includes('gc.zgo.at'), 'No analytics script when disabled');
 		if (path === '/90001' || path === '/sitemap.xml')
 			assert.ok(body.includes('https://transport.example/90001'), 'Runtime public URL');
 	}
+	const plain = await fetch(base, { headers: { 'accept-encoding': 'gzip;q=0, identity' } });
+	assert.equal(plain.headers.get('content-encoding'), null);
+	assert.match(await plain.text(), /Piazza Dante/);
 	assert.equal((await fetch(base + '/treni/trentofs/invalid')).status, 404);
 	console.log(
 		'Production smoke passed: bus/train routes, health, sitemap, runtime URL, analytics disabled.',

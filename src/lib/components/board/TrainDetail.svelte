@@ -8,10 +8,10 @@
 	let { train }: Props = $props();
 </script>
 
-<!-- This wrapper is needed to be able to add a bottom padding and avoid the slide transition jerkiness -->
-<div class="pt-1 pb-3">
+<div class="trip-detail pt-1 pb-3">
 	<div class="rounded-lg border border-neutral-700 bg-neutral-800">
 		<div class="flex max-h-40 flex-col gap-y-2.5 overflow-y-auto px-4 py-3">
+			<div class="font-semibold">{train.carrier} {train.category} {train.number}</div>
 			{#if train.notes}
 				<div class="leading-[1.3]">
 					<h3 class="inline font-medium text-neutral-400">Informazioni:</h3>

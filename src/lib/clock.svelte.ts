@@ -13,7 +13,7 @@ export function createBoardClock(): TimeState {
 			clearInterval(timer);
 			if (document.visibilityState !== 'hidden') {
 				clock.now = Date.now();
-				timer = setInterval(() => (clock.now = Date.now()), 5_000);
+				timer = setInterval(() => (clock.now = Date.now()), 1_000);
 			}
 		}
 		sync();

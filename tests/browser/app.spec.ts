@@ -12,22 +12,11 @@ test('favorites persist without navigating and keyboard opens trip', async ({ pa
 	await page.goto('/90001');
 	const trip = page.getByRole('button', { name: /Povo/ });
 	await trip.focus();
+	const before = await trip.boundingBox();
 	await page.keyboard.press('Space');
 	await expect(trip).toHaveAttribute('aria-expanded', 'true');
-	await expect(page.getByText('📍 La tua fermata', { exact: true })).toBeVisible();
-	await expect
-		.poll(() =>
-			page
-				.locator('.pt-1.pb-3')
-				.evaluate(
-					(element) =>
-						Math.abs(
-							element.parentElement!.getBoundingClientRect().height -
-								element.getBoundingClientRect().height,
-						) < 1,
-				),
-		)
-		.toBe(true);
+	await expect(page.getByText('La tua fermata', { exact: true })).toBeVisible();
+	expect(await trip.boundingBox()).toEqual(before);
 	await page.screenshot({
 		path: 'test-results/bus-mobile.png',
 		fullPage: true,
@@ -47,10 +36,12 @@ test('corrupt storage and denied geolocation remain usable', async ({ page, cont
 			},
 		});
 	});
-	page.on('dialog', (dialog) => dialog.dismiss());
+
 	await page.goto('/autobus');
 	await page.getByRole('button', { name: /Consenti accesso/ }).click();
 	await expect(page.getByRole('button', { name: /Consenti accesso/ })).toBeVisible();
+	await expect(page.getByRole('status')).toContainText('Posizione non disponibile');
+	await page.screenshot({ path: 'test-results/directory-mobile.png' });
 	await page.getByRole('button', { name: /Cerca/ }).click();
 	await page.getByRole('searchbox').fill('Stazione');
 	await expect(page.getByRole('link', { name: /Stazione Test/ })).toBeVisible();
@@ -63,6 +54,7 @@ test('train arrivals, favorites and reduced motion', async ({ page }) => {
 	await page.getByRole('button', { name: 'Aggiungi ai preferiti' }).click();
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Rimuovi dai preferiti' })).toBeVisible();
+	await expect(page.locator('main .live-signal')).toHaveCSS('animation-name', 'none');
 	await page.screenshot({ path: 'test-results/train-mobile.png', fullPage: true });
 });
 
@@ -99,9 +91,11 @@ test('failed polling preserves board, hides expired predictions, and recovers', 
 	);
 	await page.clock.fastForward(31_000);
 	await expect(page.getByText(/Aggiornamento non disponibile/)).toBeVisible();
+	await page.screenshot({ path: 'test-results/notice-mobile.png' });
 	await expect(page.getByRole('button', { name: /Povo/ })).toBeVisible();
 	await page.clock.fastForward(100_000);
 	await expect(page.getByText(/Dati troppo vecchi/)).toBeVisible();
+	await expect(page.getByRole('status')).toHaveCount(1);
 	await expect(page.getByRole('button', { name: /Povo/ })).not.toBeVisible();
 	await page.unroute('**/api/stops/*');
 	await page.route('**/api/stops/*', async (route) => {
@@ -147,10 +141,15 @@ test('directions expand independently and position age updates between polls', a
 	await trip.click();
 	await expect(page.getByText('Bus 1234', { exact: true })).toBeVisible();
 	await expect(page.getByText('ultima posizione 4 minuti fa', { exact: true })).toBeVisible();
+	const second = page.getByRole('button', { name: /Nord 2/ });
+	const before = await second.boundingBox();
+	await second.click();
+	await expect(second).toHaveAttribute('aria-expanded', 'true');
+	expect(await second.boundingBox()).toEqual(before);
 	await expect(trip.locator('.bg-green-500')).toHaveCount(1);
 	await page.clock.fastForward(10_000);
 	await expect(page.getByText('aggiornato 10 secondi fa', { exact: true })).toBeVisible();
-	await expect(page.getByText('ultima posizione 5 minuti fa', { exact: true })).toBeVisible();
+	await expect(page.getByText('ultima posizione 5 minuti fa', { exact: true })).toHaveCount(2);
 	await expect(trip.locator('.bg-yellow-500')).toHaveCount(1);
 });
 
@@ -167,7 +166,13 @@ test('personal stops survive reload and sync across tabs', async ({ page, contex
 	await page.getByText('Aggiungi fermata', { exact: true }).first().click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('button', { name: /Piazza Dante/ }).first()).toBeDisabled();
-	await dialog.getByRole('searchbox').fill('90001');
+	const search = dialog.getByRole('searchbox');
+	const box = await search.boundingBox();
+	await search.fill('xyzxyz');
+	await expect(dialog.getByRole('status')).toBeVisible();
+	expect(await search.boundingBox()).toEqual(box);
+	await search.fill('90001');
+	expect(await search.boundingBox()).toEqual(box);
 	await dialog.getByRole('button', { name: /Stazione Test/ }).click();
 	await expect(other.locator('main a')).toHaveCount(4);
 	await other.getByRole('button', { name: 'Modifica' }).click();
@@ -195,4 +200,142 @@ test('empty layout persists and can be rebuilt from the station list', async ({ 
 	await page.getByRole('searchbox').fill('bolzano');
 	await page.getByRole('button', { name: /Bolzano/ }).click();
 	await expect(page.locator('main a')).toHaveAttribute('href', '/treni/bolzano');
+});
+
+test('directories retain independent filters, rankings and favorites', async ({ page }) => {
+	await page.goto('/autobus');
+	await page.getByRole('button', { name: 'Più usate' }).click();
+	await expect(page.locator('main a[href="/stazione"]')).toBeVisible();
+	await expect(page.locator('main a[href="/90001"]')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Cerca' }).click();
+	const first = page.locator('main a[href="/stazione"]');
+	const top = (await first.boundingBox())!.y;
+	await page.getByRole('searchbox').fill('90001');
+	expect((await page.locator('main a[href="/90001"]').boundingBox())!.y).toBe(top);
+	await page.getByRole('combobox').selectOption({ label: '5 - Centro - Povo' });
+	await page.getByRole('button', { name: 'Aggiungi ai preferiti' }).click();
+	await page.getByRole('button', { name: 'Preferiti', exact: true }).click();
+	await expect(page.getByRole('link', { name: /Stazione Test/ })).toBeVisible();
+	await page.getByRole('link', { name: 'Treni', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Più usate' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Cerca' }).click();
+	await page.getByRole('combobox').selectOption({ label: 'Ferrovia della Valsugana' });
+	await expect(page.getByRole('link', { name: /Trento FS/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: /Mezzocorona/ })).toHaveCount(0);
+	await page.getByRole('link', { name: 'Autobus', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Preferiti', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true',
+	);
+	await expect(page.getByRole('link', { name: /Stazione Test/ })).toBeVisible();
+});
+test('train shows departure status inline and keeps RFI in the legend', async ({ page }) => {
+	await page.goto('/treni/mezzocorona');
+	const footer = page.locator('footer');
+	await expect(footer.getByRole('link', { name: 'RFI' })).toBeHidden();
+	await footer.locator('summary').click();
+	await expect(footer.getByRole('link', { name: 'RFI' })).toHaveAttribute(
+		'href',
+		/placeId=1706&arrivals=false/,
+	);
+	await expect(page.locator('main')).toContainText('In partenza');
+	await expect(footer).not.toContainText('Cancellato');
+	const tabs = page.getByRole('navigation', { name: 'Orari dei treni' });
+	const box = await tabs.boundingBox();
+	await page.getByRole('link', { name: 'Arrivi', exact: true }).click();
+	await expect(page.locator('main')).toContainText('In arrivo');
+	expect(await tabs.boundingBox()).toEqual(box);
+	await footer.locator('summary').click();
+	await expect(footer.getByRole('link', { name: 'RFI' })).toHaveAttribute('href', /arrivals=true/);
+	await page.goto('/treni/mezzocorona/invalid');
+	await expect(page.getByText('Stazione ferroviaria non trovata')).toBeVisible();
+});
+
+test('editing keeps row heights and saves accents by stop across tabs and reordering', async ({
+	page,
+	context,
+}) => {
+	await page.goto('/');
+	const rows = page.locator('main li');
+	const heights = () =>
+		rows.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+	for (const width of [320, 390, 591, 1024]) {
+		await page.setViewportSize({ width, height: 844 });
+		const before = await heights();
+		const icon = await rows.first().locator('a svg').first().boundingBox();
+		const edit = await page.getByRole('button', { name: 'Modifica' }).boundingBox();
+		await page.getByRole('button', { name: 'Modifica' }).click();
+		expect(await heights()).toEqual(before);
+		expect(await rows.first().locator('.lucide-train-front:visible').boundingBox()).toEqual(icon);
+		expect(await page.getByRole('button', { name: 'Fine', exact: true }).boundingBox()).toEqual(
+			edit,
+		);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+			true,
+		);
+		if (width === 390) await page.screenshot({ path: 'test-results/edit-mobile.png' });
+		await page.getByRole('button', { name: 'Fine', exact: true }).click();
+	}
+	const other = await context.newPage();
+	await other.goto('/');
+	const train = other.locator('a[href="/treni/trentofs"] svg').first();
+	const original = await train.evaluate((el) => getComputedStyle(el).color);
+	await page.getByRole('button', { name: 'Modifica' }).click();
+	const color = page.getByRole('button', { name: 'Colore Piazza Dante Treno' });
+	await expect(rows.first().locator('.lucide-train-front:visible')).toBeVisible();
+	await expect(color.locator('.lucide-pencil')).toBeVisible();
+	await color.click();
+	await page.getByRole('button', { name: 'Viola' }).click();
+	await expect(train).toHaveCSS('color', 'rgb(196, 181, 253)');
+	await expect(color.locator('span')).toHaveCSS('background-color', 'rgb(196, 181, 253)');
+	await expect(other.locator('a[href="/treni/mezzocorona"] svg').first()).toHaveCSS(
+		'color',
+		original,
+	);
+	await page.getByRole('button', { name: 'Sposta giù Piazza Dante Treno' }).click();
+	await page.reload();
+	await expect(rows.nth(1).locator('a svg').first()).toHaveCSS('color', 'rgb(196, 181, 253)');
+	await page.getByRole('button', { name: 'Modifica' }).click();
+	await color.click();
+	await page.getByRole('button', { name: 'Ripristina colore' }).click();
+	await expect(train).toHaveCSS('color', original);
+});
+
+test('offline notice and transport controls follow the current board', async ({
+	page,
+	context,
+}) => {
+	await page.goto('/treni/trentofs');
+	const current = page.locator('header a[aria-current=page]');
+	await expect(current).toHaveText(['Treni', 'Partenze']);
+	const board = page.getByRole('button', { name: /Bolzano/ });
+	const position = await board.boundingBox();
+	await context.setOffline(true);
+	await expect(page.getByRole('status')).toContainText('Connessione assente');
+	await expect(page.getByRole('button', { name: /Bolzano/ })).toBeVisible();
+	expect(await board.boundingBox()).toEqual(position);
+	await context.setOffline(false);
+	await expect(page.getByRole('status')).toHaveCount(0);
+	expect(await board.boundingBox()).toEqual(position);
+	await page
+		.getByRole('navigation', { name: 'Mezzo di trasporto' })
+		.getByRole('link', { name: 'Autobus' })
+		.click();
+	await expect(page).toHaveURL('/stazione');
+	await expect(current).toHaveText(['Autobus']);
+});
+
+test('picker loads more stops on scroll and searches beyond the first batch', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Aggiungi fermata' }).click();
+	const dialog = page.getByRole('dialog');
+	const more = dialog.getByRole('button', { name: 'Mostra altre fermate' });
+	await expect(more).toBeAttached();
+	const last = dialog.getByRole('button', { name: /Verona Porta Nuova/ });
+	await expect(last).toHaveCount(0);
+	await dialog.getByRole('searchbox').fill('Verona Porta Nuova');
+	await expect(last).toBeVisible();
+	await dialog.getByRole('searchbox').clear();
+	await more.scrollIntoViewIfNeeded();
+	await expect(last).toBeAttached();
 });

@@ -33,21 +33,14 @@ interface RfiJsonStation {
 export interface RfiStation {
 	name: string;
 	coordinates: Coordinates;
-	province: string;
-	region: string;
-	city: string;
 	slug: string;
 }
-
-const TIMEOUT = 15 * 1000;
 
 export async function getStations(): Promise<RfiStation[]> {
 	logger.info(`Fetching stations from RFI map page`);
 	const start = performance.now();
 
-	const res = await fetchChecked('https://www.rfi.it/it/stazioni.html', {
-		signal: AbortSignal.timeout(TIMEOUT),
-	});
+	const res = await fetchChecked('https://www.rfi.it/it/stazioni.html');
 
 	const $ = cheerio.load(await res.text());
 
@@ -69,9 +62,6 @@ export async function getStations(): Promise<RfiStation[]> {
 				latitude: +station.loc.lat,
 				longitude: +station.loc.lng,
 			},
-			province: station.pr,
-			region: station.rg,
-			city: station.ct,
 			slug: station.lk.replace('.html', ''),
 		};
 	});
@@ -82,9 +72,7 @@ export async function getStations(): Promise<RfiStation[]> {
 
 export async function getIdFromSlug(slug: string): Promise<string | null> {
 	logger.info(`Fetching station ID from RFI for "${slug}"`);
-	const res = await fetchChecked(`https://www.rfi.it/it/stazioni/${slug}.html`, {
-		signal: AbortSignal.timeout(TIMEOUT),
-	});
+	const res = await fetchChecked(`https://www.rfi.it/it/stazioni/${slug}.html`);
 
 	const $ = cheerio.load(await res.text());
 	const iechubLink = $('iframe').prop('src');
@@ -111,9 +99,6 @@ export async function getTrains(stationId: string, arrivals: boolean = false): P
 
 	const res = await fetchChecked(
 		'https://iechub.rfi.it/ArriviPartenze/ArrivalsDepartures/Monitor?' + params.toString(),
-		{
-			signal: AbortSignal.timeout(TIMEOUT),
-		},
 	);
 	const text = await res.text();
 
@@ -171,27 +156,14 @@ export function parseTrains(html: string): ApiTrain[] {
 
 		const notes = stopsAndNotes.find('div:contains("Informazioni")').next('div').text().trim();
 
-		let stopTimes: StopTime[] = [];
-
-		// Parse stop times from the callingAt text if available.
-		// Example: "TRENTO (14:02) - ROVERETO (14:17) - VERONA P.N. (15:01) - BOLOGNA C.LE (16:08)"
-		if (callingAt) {
-			stopTimes = callingAt.split(') - ').map((stop) => {
-				const result = /^(.+?)\s*\((\d{1,2}.\d{1,2})\)?$/.exec(stop);
-
-				let name, time;
-				if (result) {
-					name = result[1].trim();
-					time = result[2].replace('.', ':');
-				} else {
-					name = stop;
-					time = '';
-				}
-
-				return { name, time };
-			});
-		}
-
+		const stopTimes = callingAt
+			? callingAt.split(') - ').map((stop) => {
+					const match = /^(.+?)\s*\((\d{1,2}[.:]\d{1,2})\)?$/.exec(stop);
+					return match
+						? { name: match[1].trim(), time: match[2].replace('.', ':') }
+						: { name: stop, time: '' };
+				})
+			: [];
 		trains.push({
 			carrier,
 			category,

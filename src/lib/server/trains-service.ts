@@ -12,22 +12,19 @@ export function getTrains(stationId: string, isDeparture = true) {
 export function mapTrains(apiTrains: api.ApiTrain[]): Train[] {
 	const occurrences = new Map<string, number>();
 	return apiTrains.map((train) => {
-		let isDelayed = false;
-		let delay = train.delay;
-		if (/^[0-9]+$/.test(delay)) {
-			delay = `+${delay}′`;
-			isDelayed = true;
-		}
-
+		const isDelayed = /^\d+$/.test(train.delay);
+		const delay = isDelayed ? '+' + train.delay + '′' : train.delay;
 		const carrier = fixCarrier(train.carrier);
 		const baseId = `${carrier}-${train.number}-${train.time}`;
 		const occurrence = occurrences.get(baseId) ?? 0;
 		occurrences.set(baseId, occurrence + 1);
-		const category = fixCategory(train.category);
-		const icon = categoryToIcon(train.category);
-
-		const isReplacedByBus = checkIsReplacedByBus(icon, delay, train.notes);
-
+		const key = train.category.replace('Categoria ', '').toLowerCase();
+		const [category, icon] = categories.get(key) ?? [key.toUpperCase(), null];
+		// Replacement notes can refer to an earlier station. Require a cancellation here.
+		const isReplacedByBus =
+			icon !== 'bus' &&
+			delay === 'Cancellato' &&
+			/autosostituito|bus sostitutivo/i.test(train.notes);
 		// Train is cancelled, but sometimes notes are missing for a while,
 		// so we do not know whether it is replaced by a bus or something else.
 		const isIncomplete = delay == 'Cancellato' && train.notes == '' && train.stopTimes.length == 0;
@@ -35,28 +32,22 @@ export function mapTrains(apiTrains: api.ApiTrain[]): Train[] {
 		// Hide the platform if it is "punto fermata" (bus) or if the train is replaced by a bus.
 		const platform = train.platform == 'PF' || isReplacedByBus ? '' : train.platform;
 
-		train.stopTimes.forEach((stop) => (stop.name = capitalize(stop.name)));
-
 		return {
+			...train,
 			id: `${baseId}-${occurrence}`,
-			carrier: carrier,
-			category: category,
-			icon: icon,
-			number: train.number,
-			destination: capitalize(train.destination),
-			time: train.time,
-			platform: platform,
-			delay: delay,
-			isDelayed: isDelayed,
-			isBlinking: train.isBlinking,
+			carrier,
+			category,
+			icon,
+			platform,
+			delay,
+			isDelayed,
 			isReplacedByBus,
-			isIncomplete: isIncomplete,
-			notes: train.notes,
-			stopTimes: train.stopTimes,
+			isIncomplete,
+			destination: capitalize(train.destination),
+			stopTimes: train.stopTimes.map((stop) => ({ ...stop, name: capitalize(stop.name) })),
 		};
 	});
 }
-
 export function capitalize(str: string): string {
 	return (
 		str
@@ -86,67 +77,17 @@ function fixCarrier(carrier: string): string {
 	return capitalize(carrier);
 }
 
-function fixCategory(category: string): string {
-	category = category.replace('Categoria ', '');
-
-	const mapping = {
-		bus: 'Bus',
-		rv: 'Regionale Veloce',
-		reg: 'Regionale',
-		ec: 'Eurocity',
-		"alta velocita'": 'Alta Velocità',
-		italo: 'Alta Velocità Italo',
-		intercity: 'Intercity',
-		'intercity notte': 'Intercity Notte',
-		rj: 'Railjet',
-		re: 'RegioExpress',
-		nj: 'Nightjet',
-		en: 'Euronight',
-	};
-
-	category = category.toLowerCase();
-
-	if (category in mapping) {
-		return mapping[category as keyof typeof mapping];
-	}
-
-	return category.toUpperCase();
-}
-
-function categoryToIcon(category: string): string | null {
-	const mapping = {
-		bus: 'bus',
-		rv: 'rv', // regionale veloce
-		reg: 'r', // regionale
-		ec: 'ec', // eurocity
-		"alta velocita'": 'av',
-		italo: 'av',
-		intercity: 'ic',
-		'intercity notte': 'icn',
-		rj: 'rj', // railjet
-		nj: 'nj', // nightjet
-		en: 'en', // euronight
-		re: 're', // regio express
-	};
-
-	category = category.replace('Categoria ', '').toLowerCase();
-
-	if (category in mapping) {
-		return mapping[category as keyof typeof mapping];
-	}
-
-	return null;
-}
-
-function checkIsReplacedByBus(icon: string | null, delay: string, notes: string): boolean {
-	let isReplacedByBus = false;
-	// If the train is marked as cancelled, look if it's replaced by a bus.
-	// Note: sometimes the train is marked as replaced by a bus even if it is not actually at the current station
-	// (it could be in previous stations), hence the "cancelled" check, which tells us if it's actually a train.
-	notes = notes.toLocaleLowerCase();
-	if (icon != 'bus' && delay == 'Cancellato') {
-		isReplacedByBus = notes.includes('autosostituito') || notes.includes('bus sostitutivo');
-	}
-
-	return isReplacedByBus;
-}
+const categories = new Map<string, [string, string]>([
+	['bus', ['Bus', 'bus']],
+	['rv', ['Regionale Veloce', 'rv']],
+	['reg', ['Regionale', 'r']],
+	['ec', ['Eurocity', 'ec']],
+	["alta velocita'", ['Alta Velocità', 'av']],
+	['italo', ['Alta Velocità Italo', 'av']],
+	['intercity', ['Intercity', 'ic']],
+	['intercity notte', ['Intercity Notte', 'icn']],
+	['rj', ['Railjet', 'rj']],
+	['re', ['RegioExpress', 're']],
+	['nj', ['Nightjet', 'nj']],
+	['en', ['Euronight', 'en']],
+]);

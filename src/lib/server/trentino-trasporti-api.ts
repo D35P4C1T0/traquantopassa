@@ -70,21 +70,21 @@ function filterStops(apiStops: ApiStop[]) {
 	);
 }
 
-export async function getStops() {
-	const path = '/gtlservice/stops?type=U';
-
-	logger.info('Fetching stops from API');
-	const start = performance.now();
-
+async function request(path: string, label: string, timeout = 10000): Promise<unknown> {
 	const config = credentials();
-	const res = await fetchChecked(config.base + path, {
-		headers: {
-			Authorization: config.authorization,
-		},
-		signal: AbortSignal.timeout(10 * 1000),
+	const start = performance.now();
+	logger.info('Fetching ' + label);
+	const response = await fetchChecked(config.base + '/gtlservice/' + path, {
+		headers: { Authorization: config.authorization },
+		signal: AbortSignal.timeout(timeout),
 	});
+	const data: unknown = await response.json();
+	logger.info(`Fetched ${label} in ${elapsed(start)} ms`);
+	return data;
+}
 
-	const raw: unknown = await res.json();
+export async function getStops() {
+	const raw = await request('stops?type=U', 'stops');
 	if (!Array.isArray(raw)) throw new Error('Invalid stops payload');
 	// Disused stops may omit routes; normalize them before validating metadata.
 	const data = arrayOf(
@@ -94,54 +94,20 @@ export async function getStops() {
 		isApiStop,
 	);
 
-	logger.info(`Fetched stops in ${elapsed(start)} ms`);
-
 	return filterStops(data);
 }
-
 export async function getRoutes() {
-	const path = '/gtlservice/routes?areas=23';
-
-	logger.info('Fetching routes from API');
-	const start = performance.now();
-
-	const config = credentials();
-	const res = await fetchChecked(config.base + path, {
-		headers: {
-			Authorization: config.authorization,
-		},
-		signal: AbortSignal.timeout(10 * 1000),
-	});
-
-	const data = arrayOf(await res.json(), isApiRoute);
-
-	logger.info(`Fetched routes in ${elapsed(start)} ms`);
-
-	return data;
+	return arrayOf(await request('routes?areas=23', 'routes'), isApiRoute);
 }
-
 export async function getTrips(stopId: number, limit: number) {
-	const path = `/gtlservice/trips_new?limit=${limit}&stopId=${stopId}&type=U`;
-
-	logger.info(`Fetching trips for ${stopId}`);
-	const start = performance.now();
-
-	const config = credentials();
-	const res = await fetchChecked(config.base + path, {
-		headers: {
-			Authorization: config.authorization,
-		},
-		signal: AbortSignal.timeout(6 * 1000),
-	});
-
-	const data: unknown = await res.json();
+	const data = await request(
+		`trips_new?limit=${limit}&stopId=${stopId}&type=U`,
+		`trips for ${stopId}`,
+		6000,
+	);
 	if (!Array.isArray(data)) throw new Error('Invalid trips payload');
-
-	logger.info(`Fetched trips for ${stopId} in ${elapsed(start)} ms`);
-
 	return data;
 }
-
 export function isApiStop(value: unknown): value is ApiStop {
 	return (
 		isRecord(value) &&

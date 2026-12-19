@@ -24,7 +24,7 @@ export async function getTrips(stop: Stop) {
 	const result = await cache.get(String(stop.id), async () => {
 		const rawTrips = await api.getTrips(stop.id, 16);
 		const mapped = mapApiTrips(rawTrips, metadata.value, stop.id);
-		return { name: directionName(stop), ...mapped };
+		return { name: directions[stop.code.slice(-1)] ?? '', ...mapped };
 	});
 	const direction: StopDirection = {
 		name: result.value.name,
@@ -45,10 +45,12 @@ export async function getTrips(stop: Stop) {
 
 export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: number) {
 	const trips: StoredTrip[] = [];
+	const byId = new Map(routes.map((route) => [route.id, route]));
+	const seen = new Set<string>();
 	for (const raw of rawTrips) {
 		if (!api.isApiTrip(raw)) continue;
 		const trip = raw;
-		const route = routes.find((route) => route.id === trip.routeId);
+		const route = byId.get(trip.routeId);
 		const userStop = trip.stopTimes.find((stop) => stop.stopId === userStopId);
 		if (!route || !userStop) continue;
 		const expectedTime = new Date(trip.oraArrivoEffettivaAFermataSelezionata);
@@ -63,7 +65,8 @@ export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: nu
 			time: stop.arrivalTime.substring(0, 5),
 		}));
 		const id = trip.tripId + '-' + Date.parse(trip.oraArrivoProgrammataAFermataSelezionata);
-		if (trips.some((item) => item.id === id)) continue;
+		if (seen.has(id)) continue;
+		seen.add(id);
 		trips.push({
 			id,
 			routeName: route.name,
@@ -99,26 +102,15 @@ export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: nu
 	return { trips: visibleTrips, partial };
 }
 
-function directionName(stop: Stop): string {
-	if (stop.code.endsWith('z')) {
-		return `» Periferia`;
-	} else if (stop.code.endsWith('x')) {
-		return `» Centro`;
-	} else if (stop.code.endsWith('c')) {
-		return 'Capolinea';
-	} else if (stop.code.endsWith('s')) {
-		return `Sud`;
-	} else if (stop.code.endsWith('n')) {
-		return `Nord`;
-	} else if (stop.code.endsWith('o')) {
-		return `Ovest`;
-	} else if (stop.code.endsWith('e')) {
-		return `Est`;
-	} else {
-		return '';
-	}
-}
-
+const directions: Record<string, string> = {
+	z: '» Periferia',
+	x: '» Centro',
+	c: 'Capolinea',
+	s: 'Sud',
+	n: 'Nord',
+	o: 'Ovest',
+	e: 'Est',
+};
 function formatTime(date: Date) {
 	// Output format should always be 15:00:00
 	return date.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome' });

@@ -33,3 +33,32 @@ it('filters disused stops with null routes and preserves valid stops', async () 
 	);
 	expect(await getStops()).toEqual(fixture.stops);
 });
+
+it('groups platforms by stop code, averaging positions and combining lines', async () => {
+	const { getStopGroups, getStopName } = await import('./stops-service.js');
+	const stop = fixture.stops[0];
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async () =>
+			Response.json([
+				{ ...stop, stopLat: 46, stopLon: 11 },
+				{
+					...stop,
+					stopId: 4,
+					stopCode: '20125s',
+					stopLat: 48,
+					stopLon: 13,
+					routes: [{ routeId: 7 }],
+				},
+			]),
+		),
+	);
+	const groups = await getStopGroups();
+	expect(groups).toHaveLength(1);
+	expect(groups[0]).toMatchObject({
+		slugs: ['stazione', '20125'],
+		coordinates: { latitude: 47, longitude: 12 },
+		routeIds: new Set([5, 7]),
+	});
+	expect(getStopName(4)).toBe(stop.stopName);
+});

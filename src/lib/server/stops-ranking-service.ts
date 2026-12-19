@@ -50,26 +50,14 @@ async function loadMostVisitedStops(stops: StopGroup[]): Promise<Record<string, 
 
 	const rankings: Record<string, number> = {};
 
+	const codes = new Map<string, string>();
+	for (const stop of stops) for (const slug of stop.slugs) codes.set(slug, stop.code);
 	for (const hit of data.hits) {
 		if (!isRecord(hit) || !text(hit.path) || !finite(hit.count))
 			throw new Error('Invalid ranking entry');
-		// Extract slug from URL
-		const match = hit.path.match(/^\/\w+/);
-		if (match) {
-			const slug = match[0].slice(1);
-			// See if a stop with that slug exists
-			const stop = stops.find((x) => x.slugs.includes(slug));
-			if (stop) {
-				// Sum or save the total hits count
-				const code = stop.code;
-				if (rankings[code]) {
-					rankings[code] += hit.count;
-				} else {
-					rankings[code] = hit.count;
-				}
-			}
-		}
+		const slug = /^\/(\w+)/.exec(hit.path)?.[1];
+		const code = slug && codes.get(slug);
+		if (code) rankings[code] = (rankings[code] ?? 0) + hit.count;
 	}
-
 	return rankings;
 }

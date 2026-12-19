@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Button from '#lib/components/ui/Button.svelte';
+	import FooterNavigation from '#lib/components/FooterNavigation.svelte';
 	import { resolve } from '$app/paths';
 	import stopInstructionsImage from '#lib/assets/stop-instructions.png';
 </script>
@@ -9,7 +9,7 @@
 </svelte:head>
 
 <header>
-	<h1 class="text-4xl font-semibold">Istruzioni per trovare le fermate</h1>
+	<h1 class="page-title">Come trovare la fermata</h1>
 </header>
 
 <main class="my-8">
@@ -40,15 +40,5 @@
 		<img src={stopInstructionsImage} alt="" class="mx-auto" />
 	</p>
 
-	<p class="mt-10">
-		<Button variant="secondary" href={resolve('/autobus')}>🚍 Lista fermate autobus</Button>
-	</p>
-
-	<p class="mt-6">
-		<Button variant="secondary" href={resolve('/treni')}>🚆 Lista stazioni treni</Button>
-	</p>
-
-	<p class="mt-6">
-		<Button variant="secondary" href={resolve('/info')}>ℹ️ Informazioni</Button>
-	</p>
+	<FooterNavigation className="mt-10" />
 </main>

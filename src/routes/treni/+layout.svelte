@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { setContext, type Snippet } from 'svelte';
-	import { favoriteStationsStore } from '#lib/storage/favorites.svelte.js';
+	import { Favorites } from '#lib/storage/favorites.svelte.js';
 
 	interface Props {
 		children?: Snippet;
@@ -8,7 +8,7 @@
 
 	let { children }: Props = $props();
 
-	setContext('favorites', favoriteStationsStore());
+	setContext('favorites', new Favorites('tqp_stations_favorites'));
 </script>
 
 {@render children?.()}
