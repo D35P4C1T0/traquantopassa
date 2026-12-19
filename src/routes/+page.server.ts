@@ -1,6 +1,6 @@
-import { getStopGroupsResource } from '$lib/server/stops-service';
-import { getStationList } from '$lib/server/stations-service';
-import * as logger from '$lib/logger';
+import { getStopGroupsResource } from '#lib/server/stops-service.js';
+import { getStationList } from '#lib/server/stations-service.js';
+import * as logger from '#lib/logger.js';
 
 export async function load() {
 	const stations = getStationList().map(({ slug, name }) => ({ slug, name }));

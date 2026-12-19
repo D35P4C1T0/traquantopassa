@@ -1,18 +1,18 @@
 <script lang="ts">
-	import { startRefresh } from '$lib/refresh';
-	import DataStatus from '$lib/components/DataStatus.svelte';
+	import { startRefresh } from '#lib/refresh.js';
+	import DataStatus from '#lib/components/DataStatus.svelte';
 	import Direction from './Direction.svelte';
-	import { createBoardClock, timeAgo } from '$lib/clock.svelte';
-	import FooterNavigation from '$lib/components/FooterNavigation.svelte';
+	import { createBoardClock, timeAgo } from '#lib/clock.svelte.js';
+	import FooterNavigation from '#lib/components/FooterNavigation.svelte';
 	import { onMount, setContext } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { fetchBoard } from '$lib/refresh';
-	import type StopGroupDetails from '$lib/StopGroupDetails';
-	import ModesSwitch from '$lib/components/ModesSwitch.svelte';
+	import { fetchBoard } from '#lib/refresh.js';
+	import type StopGroupDetails from '#lib/StopGroupDetails.js';
+	import ModesSwitch from '#lib/components/ModesSwitch.svelte';
 	import LiveTripAnimation from './LiveTripAnimation.svelte';
-	import StopFavoriteButton from '$lib/components/StopFavoriteButton.svelte';
+	import StopFavoriteButton from '#lib/components/StopFavoriteButton.svelte';
 	import { Flag } from '@lucide/svelte';
-	import type { ExpandedTripState } from '$lib/Trip';
+	import type { ExpandedTripState } from '#lib/Trip.js';
 
 	let { data } = $props();
 

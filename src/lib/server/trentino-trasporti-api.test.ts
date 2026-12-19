@@ -1,9 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import fixture from '../../../tests/fixtures/bus.json';
-vi.mock('$env/dynamic/private', () => ({
-	env: { API_BASE_URL: 'https://bus.test', API_USERNAME: 'fixture', API_PASSWORD: 'fixture' },
+vi.mock('$app/env/private', () => ({
+	API_BASE_URL: 'https://bus.test',
+	API_USERNAME: 'fixture',
+	API_PASSWORD: 'fixture',
 }));
-import { getStops, getRoutes, getTrips, isApiTrip } from './trentino-trasporti-api';
+import { getStops, getRoutes, getTrips, isApiTrip } from './trentino-trasporti-api.js';
 afterEach(() => vi.unstubAllGlobals());
 it('validates metadata shapes and HTTP status', async () => {
 	const fetch = vi

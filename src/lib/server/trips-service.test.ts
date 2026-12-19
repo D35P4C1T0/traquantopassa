@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import fixture from '../../../tests/fixtures/bus.json';
-import { mapApiTrips, getTrips } from './trips-service';
-import * as api from './trentino-trasporti-api';
-import * as routes from './routes-service';
+import { mapApiTrips, getTrips } from './trips-service.js';
+import * as api from './trentino-trasporti-api.js';
+import * as routes from './routes-service.js';
 const route = { id: 5, name: '5', longName: 'Centro - Povo', color: '#123456' };
 afterEach(() => {
 	vi.restoreAllMocks();

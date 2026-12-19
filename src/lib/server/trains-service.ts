@@ -1,6 +1,6 @@
-import { ResourceCache, LIVE_FRESH_MS, LIVE_MAX_AGE_MS } from './resource-cache';
-import * as api from './rfi-api';
-import type { Train } from '$lib/Train';
+import { ResourceCache, LIVE_FRESH_MS, LIVE_MAX_AGE_MS } from './resource-cache.js';
+import * as api from './rfi-api.js';
+import type { Train } from '#lib/Train.js';
 const cache = new ResourceCache<Train[]>(LIVE_FRESH_MS, LIVE_MAX_AGE_MS);
 
 export function getTrains(stationId: string, isDeparture = true) {
@@ -10,6 +10,7 @@ export function getTrains(stationId: string, isDeparture = true) {
 }
 
 export function mapTrains(apiTrains: api.ApiTrain[]): Train[] {
+	const occurrences = new Map<string, number>();
 	return apiTrains.map((train) => {
 		let isDelayed = false;
 		let delay = train.delay;
@@ -19,6 +20,9 @@ export function mapTrains(apiTrains: api.ApiTrain[]): Train[] {
 		}
 
 		const carrier = fixCarrier(train.carrier);
+		const baseId = `${carrier}-${train.number}-${train.time}`;
+		const occurrence = occurrences.get(baseId) ?? 0;
+		occurrences.set(baseId, occurrence + 1);
 		const category = fixCategory(train.category);
 		const icon = categoryToIcon(train.category);
 
@@ -34,7 +38,7 @@ export function mapTrains(apiTrains: api.ApiTrain[]): Train[] {
 		train.stopTimes.forEach((stop) => (stop.name = capitalize(stop.name)));
 
 		return {
-			id: carrier + train.number + train.time,
+			id: `${baseId}-${occurrence}`,
 			carrier: carrier,
 			category: category,
 			icon: icon,

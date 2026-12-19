@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { getTrains, parseTrains } from './rfi-api';
-import { mapTrains } from './trains-service';
+import { getTrains, parseTrains } from './rfi-api.js';
+import { mapTrains } from './trains-service.js';
 const fixture = readFileSync('tests/fixtures/rfi.html', 'utf8');
 afterEach(() => vi.unstubAllGlobals());
 it('parses RFI columns, notes and calling points', () => {

@@ -1,8 +1,8 @@
-import { env } from '$env/dynamic/private';
-import * as logger from '$lib/logger';
-import { elapsed } from '$lib/server/time-helpers';
-import { httpOrigin } from './deployment';
-import { fetchChecked, isRecord, finite, text, validDate, arrayOf } from './upstream';
+import * as env from '$app/env/private';
+import * as logger from '#lib/logger.js';
+import { elapsed } from '#lib/server/time-helpers.js';
+import { httpOrigin } from './deployment.js';
+import { fetchChecked, isRecord, finite, text, validDate, arrayOf } from './upstream.js';
 
 function credentials() {
 	if (!env.API_BASE_URL) throw new Error('Missing API_BASE_URL environment variable');

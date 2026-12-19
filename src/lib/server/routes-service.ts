@@ -1,8 +1,8 @@
-import { ResourceCache, METADATA_FRESH_MS, METADATA_MAX_AGE_MS } from './resource-cache';
-import type { Route } from '$lib/Route';
-import * as api from '$lib/server/trentino-trasporti-api';
-import type { ApiRoute } from '$lib/server/trentino-trasporti-api';
-import * as logger from '$lib/logger';
+import { ResourceCache, METADATA_FRESH_MS, METADATA_MAX_AGE_MS } from './resource-cache.js';
+import type { Route } from '#lib/Route.js';
+import * as api from '#lib/server/trentino-trasporti-api.js';
+import type { ApiRoute } from '#lib/server/trentino-trasporti-api.js';
+import * as logger from '#lib/logger.js';
 
 const cache = new ResourceCache<Route[]>(METADATA_FRESH_MS, METADATA_MAX_AGE_MS, 1);
 

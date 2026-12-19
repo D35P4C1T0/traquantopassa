@@ -1,11 +1,11 @@
-import { env } from '$env/dynamic/private';
-import { ResourceCache } from './resource-cache';
-import { httpOrigin } from './deployment';
-import { fetchChecked, isRecord, text, finite } from './upstream';
-import stopsRankingFallback from '$lib/server/stops-ranking-fallback';
-import * as logger from '$lib/logger';
-import type { StopGroup } from '$lib/StopGroup';
-import { elapsed } from '$lib/server/time-helpers';
+import * as env from '$app/env/private';
+import { ResourceCache } from './resource-cache.js';
+import { httpOrigin } from './deployment.js';
+import { fetchChecked, isRecord, text, finite } from './upstream.js';
+import stopsRankingFallback from '#lib/server/stops-ranking-fallback.js';
+import * as logger from '#lib/logger.js';
+import type { StopGroup } from '#lib/StopGroup.js';
+import { elapsed } from '#lib/server/time-helpers.js';
 
 // Cache both successful rankings and fallback for five minutes.
 const cache = new ResourceCache<Record<string, number>>(300_000, 300_000, 1);

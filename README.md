@@ -5,7 +5,7 @@ Built with Svelte 5, SvelteKit 2, TypeScript, Tailwind CSS and Vite 8, served by
 
 ## Requirements
 
-- Node.js 24 (see `.nvmrc`).
+- Node.js 26 (see `.nvmrc`).
 - pnpm 12.6.0 (pinned in `package.json`).
 - Bus pages use built-in Trentino Trasporti API credentials, with optional overrides.
   Train pages use public RFI data.

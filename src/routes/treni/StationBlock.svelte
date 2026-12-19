@@ -1,8 +1,8 @@
 <script lang="ts">
-	import Card from '$lib/components/ui/Card.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
 	import { resolve } from '$app/paths';
-	import type { Station } from '$lib/Station';
-	import StationFavoriteButton from '$lib/components/StationFavoriteButton.svelte';
+	import type { Station } from '#lib/Station.js';
+	import StationFavoriteButton from '#lib/components/StationFavoriteButton.svelte';
 
 	interface Props {
 		station: Station;
@@ -13,7 +13,7 @@
 
 <Card class="relative w-full">
 	<a
-		href={resolve('/treni/[station]', { station: station.slug })}
+		href={resolve('/treni/[station]/[[departures]]', { station: station.slug })}
 		class="flex w-full flex-col justify-between rounded-2xl pt-3 pr-12 pb-4 pl-4 no-underline hover:bg-white/5"
 	>
 		<div class="flex items-start justify-between gap-2">

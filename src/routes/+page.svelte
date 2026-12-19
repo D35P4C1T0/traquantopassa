@@ -16,10 +16,10 @@
 		TrainFront,
 		X,
 	} from '@lucide/svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import { readStored, stringArray, writeStored } from '$lib/storage/safe-storage';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import Input from '#lib/components/ui/Input.svelte';
+	import { readStored, stringArray, writeStored } from '#lib/storage/safe-storage.js';
 
 	let { data } = $props();
 	const key = 'tqp_home_stops';
@@ -90,9 +90,9 @@
 	<div class="flex items-center gap-2.5 font-semibold tracking-tight">
 		<Route class="size-6 text-primary" />Tra quanto passa
 	</div>
-	<Button href={resolve('/info')} variant="ghost" size="icon" aria-label="Informazioni"
-		><CircleHelp class="size-5 text-muted-foreground" /></Button
-	>
+	<Button href={resolve('/info')} variant="ghost" size="icon" aria-label="Informazioni">
+		<CircleHelp class="size-5 text-muted-foreground" />
+	</Button>
 </header>
 
 <main class="mt-9">
@@ -121,12 +121,12 @@
 					{#if train}<TrainFront />{:else}<BusFront />{/if}
 				</span>
 				<span class="flex min-w-0 grow flex-col gap-0.5">
-					<span class={['text-sm font-medium', train ? 'text-primary' : 'text-teal-300']}
-						>{mode}</span
-					>
-					<span class="text-lg leading-tight font-semibold tracking-tight wrap-anywhere"
-						>{name}</span
-					>
+					<span class={['text-sm font-medium', train ? 'text-primary' : 'text-teal-300']}>
+						{mode}
+					</span>
+					<span class="text-lg leading-tight font-semibold tracking-tight wrap-anywhere">
+						{name}
+					</span>
 				</span>
 			{/snippet}
 			<Card class="overflow-hidden">
@@ -138,28 +138,33 @@
 							size="icon"
 							aria-label="Sposta su {name} {mode}"
 							disabled={index === 0}
-							onclick={() => move(index, -1)}><ArrowUp class="size-5" /></Button
+							onclick={() => move(index, -1)}
 						>
+							<ArrowUp class="size-5" />
+						</Button>
 						<Button
 							variant="ghost"
 							size="icon"
 							aria-label="Sposta giù {name} {mode}"
 							disabled={index === ids.length - 1}
-							onclick={() => move(index, 1)}><ArrowDown class="size-5" /></Button
+							onclick={() => move(index, 1)}
 						>
+							<ArrowDown class="size-5" />
+						</Button>
 						<Button
 							variant="ghost"
 							class="text-rose-300"
 							aria-label="Rimuovi {name} {mode}"
 							onclick={() => save(ids.filter((item) => item !== id))}
-							><Minus class="size-4" />Rimuovi</Button
 						>
+							<Minus class="size-4" />Rimuovi
+						</Button>
 					</div>
 				{:else if stop || id === 'bus:20125'}
 					<a
 						class="flex items-center gap-4 rounded-2xl px-4 py-5 no-underline hover:bg-white/5 focus-visible:outline-offset-[-3px]"
 						href={stop?.train
-							? resolve('/treni/[station]', { station: stop.slug })
+							? resolve('/treni/[station]/[[departures]]', { station: stop.slug })
 							: resolve('/[stop]', { stop: stop?.slug ?? 'stazione' })}
 					>
 						{@render label()}<ChevronRight class="size-5 shrink-0 text-muted-foreground" />
@@ -174,9 +179,9 @@
 			</p>
 		{/each}
 	</div>
-	<Button class="mt-5 min-h-12 w-full" onclick={openPicker}
-		><Plus class="size-5" />Aggiungi fermata</Button
-	>
+	<Button class="mt-5 min-h-12 w-full" onclick={openPicker}>
+		<Plus class="size-5" />Aggiungi fermata
+	</Button>
 	{#if data.stale}<p role="status" class="text-sm text-amber-300">
 			Elenco autobus non aggiornato. Riprova più tardi.
 		</p>{/if}
@@ -198,9 +203,9 @@
 	<div class="flex max-h-[85dvh] flex-col p-4">
 		<div class="mb-3 flex items-center justify-between">
 			<h2 id="picker-title" class="text-xl font-semibold">Aggiungi fermata</h2>
-			<Button variant="ghost" size="icon" aria-label="Chiudi" onclick={() => picker.close()}
-				><X class="size-5" /></Button
-			>
+			<Button variant="ghost" size="icon" aria-label="Chiudi" onclick={() => picker.close()}>
+				<X class="size-5" />
+			</Button>
 		</div>
 		<label class="relative">
 			<Search class="absolute top-3 left-3 size-5 text-muted-foreground" />
@@ -227,15 +232,14 @@
 					{#if stop.train}<TrainFront class="size-5 shrink-0 text-primary" />{:else}<BusFront
 							class="size-5 shrink-0 text-teal-300"
 						/>{/if}
-					<span class="grow"
-						>{stop.name}<span class="block text-sm text-muted-foreground"
-							>{stop.train ? 'Treno' : 'Bus'}{stop.detail === stop.name
-								? ''
-								: ' · ' + stop.detail}</span
-						></span
-					>
-					{#if added}<Check class="size-5 shrink-0" /><span class="sr-only">Già aggiunta</span
-						>{:else}<Plus class="size-5 shrink-0" />{/if}
+					<span class="grow">
+						{stop.name}<span class="block text-sm text-muted-foreground">
+							{stop.train ? 'Treno' : 'Bus'}{stop.detail === stop.name ? '' : ' · ' + stop.detail}
+						</span>
+					</span>
+					{#if added}<Check class="size-5 shrink-0" /><span class="sr-only">
+							Già aggiunta
+						</span>{:else}<Plus class="size-5 shrink-0" />{/if}
 				</Button>
 			{:else}
 				<p role="status">Nessuna fermata trovata.</p>

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# Multi-platform index digests, verified 2026-09-28. Update deliberately with security releases.
+# Multi-platform index digests, updated 2026-12-20. Update deliberately with security releases.
 FROM ghcr.io/pnpm/pnpm:12.6.0@sha256:a7181e1d2a2e3ac5dad5a776a7e27360b0e24b59db4de8949569197e4d4036d1 AS pnpm
-FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6 AS base
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 WORKDIR /app
 
 FROM base AS dependencies

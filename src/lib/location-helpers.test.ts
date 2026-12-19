@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { distance, isGeolocationGranted, getCurrentPosition } from './location-helpers';
+import { distance, isGeolocationGranted, getCurrentPosition } from './location-helpers.js';
 afterEach(() => vi.unstubAllGlobals());
 it('ranks nearby coordinates by physical distance', () => {
 	const origin = { latitude: 46, longitude: 11 } as GeolocationCoordinates;

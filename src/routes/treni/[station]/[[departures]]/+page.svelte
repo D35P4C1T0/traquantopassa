@@ -1,21 +1,21 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/Button.svelte';
-	import { createBoardClock, timeAgo } from '$lib/clock.svelte';
-	import { startRefresh } from '$lib/refresh';
-	import DataStatus from '$lib/components/DataStatus.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import { createBoardClock, timeAgo } from '#lib/clock.svelte.js';
+	import { startRefresh } from '#lib/refresh.js';
+	import DataStatus from '#lib/components/DataStatus.svelte';
 	import Train from './Train.svelte';
-	import FooterNavigation from '$lib/components/FooterNavigation.svelte';
+	import FooterNavigation from '#lib/components/FooterNavigation.svelte';
 	import { onMount, setContext } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { fetchBoard } from '$lib/refresh';
-	import type StationDetails from '$lib/StationDetails';
+	import { fetchBoard } from '#lib/refresh.js';
+	import type StationDetails from '#lib/StationDetails.js';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
-	import ModesSwitch from '$lib/components/ModesSwitch.svelte';
+	import ModesSwitch from '#lib/components/ModesSwitch.svelte';
 	import DepartingTrainAnimation from './DepartingTrainAnimation.svelte';
-	import StationFavoriteButton from '$lib/components/StationFavoriteButton.svelte';
-	import type { ExpandedTripState } from '$lib/Trip';
-	import ArrivalsDeparturesSwitch from '$lib/components/ArrivalsDeparturesSwitch.svelte';
+	import StationFavoriteButton from '#lib/components/StationFavoriteButton.svelte';
+	import type { ExpandedTripState } from '#lib/Trip.js';
+	import ArrivalsDeparturesSwitch from '#lib/components/ArrivalsDeparturesSwitch.svelte';
 
 	let { data } = $props();
 

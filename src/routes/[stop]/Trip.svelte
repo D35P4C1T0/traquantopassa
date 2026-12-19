@@ -1,13 +1,13 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/Button.svelte';
-	import type { Trip, ExpandedTripState } from '$lib/Trip';
+	import Button from '#lib/components/ui/Button.svelte';
+	import type { Trip, ExpandedTripState } from '#lib/Trip.js';
 	import LiveTripAnimation from './LiveTripAnimation.svelte';
 	import PulsingMinutes from './PulsingMinutes.svelte';
 	import { Flag } from '@lucide/svelte';
 	import BusTripDetail from './BusTripDetail.svelte';
 	import { slide } from 'svelte/transition';
 	import { getContext } from 'svelte';
-	import type { TimeState } from '$lib/clock.svelte';
+	import type { TimeState } from '#lib/clock.svelte.js';
 
 	interface Props {
 		trip: Trip;

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/Button.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
 
 	interface Props {
@@ -20,7 +20,9 @@
 	</Button>
 
 	<Button
-		href={stationSlug ? resolve('/treni/[station]', { station: stationSlug }) : resolve('/treni')}
+		href={stationSlug
+			? resolve('/treni/[station]/[[departures]]', { station: stationSlug })
+			: resolve('/treni')}
 		variant={!isBus ? 'default' : 'secondary'}
 	>
 		Treni

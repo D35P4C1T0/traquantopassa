@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { startRefresh } from './refresh';
+import { startRefresh } from './refresh.js';
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();

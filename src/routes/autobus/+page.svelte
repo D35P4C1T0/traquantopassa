@@ -1,22 +1,22 @@
 <script lang="ts">
-	import NativeSelect from '$lib/components/ui/NativeSelect.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
+	import NativeSelect from '#lib/components/ui/NativeSelect.svelte';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
 	import { slide, fade } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
 	import StopBlock from './StopBlock.svelte';
-	import ModesSwitch from '$lib/components/ModesSwitch.svelte';
-	import TabButton from '$lib/components/TabButton.svelte';
+	import ModesSwitch from '#lib/components/ModesSwitch.svelte';
+	import TabButton from '#lib/components/TabButton.svelte';
 	import { getContext, onMount } from 'svelte';
 	import {
 		computeStopsDistances,
 		getCurrentPosition,
 		handleGeolocationError,
 		isGeolocationGranted,
-	} from '$lib/location-helpers';
-	import type { FavoriteStops } from '$lib/storage/favorites.svelte';
-	import { getDefaultTab, setDefaultTab, type Tab } from '$lib/storage/stops-default-tab';
+	} from '#lib/location-helpers.js';
+	import type { FavoriteStops } from '#lib/storage/favorites.svelte.js';
+	import { getDefaultTab, setDefaultTab, type Tab } from '#lib/storage/stops-default-tab.js';
 
 	let { data } = $props();
 
@@ -157,8 +157,8 @@
 			{#if activeTab === 'all' && showGeolocationButton}
 				<div in:slide>
 					<Button variant="secondary" onclick={updatePosition} class="w-full">
-						⚠️ Consenti accesso alla posizione</Button
-					>
+						⚠️ Consenti accesso alla posizione
+					</Button>
 				</div>
 			{:else if activeTab === 'all' && loadingGeolocationData}
 				<div class="w-full px-3.5 py-2 text-center">⏳ Caricamento posizione...</div>
@@ -173,9 +173,14 @@
 							placeholder="🔍 Cerca fermata..."
 							bind:value={searchTerm}
 						/>
-						<Button href={resolve('/aiuto')} aria-label="Istruzioni" variant="secondary" size="icon"
-							>❓</Button
+						<Button
+							href={resolve('/aiuto')}
+							aria-label="Istruzioni"
+							variant="secondary"
+							size="icon"
 						>
+							❓
+						</Button>
 					</div>
 
 					<NativeSelect

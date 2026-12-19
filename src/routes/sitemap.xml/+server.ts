@@ -1,7 +1,7 @@
-import * as stopsService from '$lib/server/stops-service';
-import * as stationsService from '$lib/server/stations-service';
+import * as stopsService from '#lib/server/stops-service.js';
+import * as stationsService from '#lib/server/stations-service.js';
 
-import { deployment } from '$lib/server/deployment';
+import { deployment } from '#lib/server/deployment.js';
 
 export async function GET({ url }) {
 	const BASE_URL = deployment(url).baseUrl;

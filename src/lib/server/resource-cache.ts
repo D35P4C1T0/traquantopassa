@@ -1,4 +1,4 @@
-import type { Freshness } from '$lib/Freshness';
+import type { Freshness } from '#lib/Freshness.js';
 
 export interface CachedResource<T> extends Freshness {
 	value: T;

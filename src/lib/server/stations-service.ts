@@ -1,12 +1,12 @@
-import stationsList from '$lib/server/stations-list';
-import type { Station } from '$lib/Station';
-import { getIdFromSlug, getStations } from './rfi-api';
+import stationsList from '#lib/server/stations-list.js';
+import type { Station } from '#lib/Station.js';
+import { getIdFromSlug, getStations } from './rfi-api.js';
 
 interface LazyStation extends Omit<Station, 'id'> {
 	id: string | null;
 }
 
-import { ResourceCache, METADATA_FRESH_MS, METADATA_MAX_AGE_MS } from './resource-cache';
+import { ResourceCache, METADATA_FRESH_MS, METADATA_MAX_AGE_MS } from './resource-cache.js';
 const curated = new Map(stationsList.map((station) => [station.slug, station]));
 const catalogCache = new ResourceCache<Map<string, LazyStation>>(
 	METADATA_FRESH_MS,

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import FooterNavigation from '$lib/components/FooterNavigation.svelte';
+	import FooterNavigation from '#lib/components/FooterNavigation.svelte';
 </script>
 
 <div class="mt-12 text-center">
@@ -9,9 +9,9 @@
 			<p>Stazione ferroviaria non trovata</p>
 			<p>
 				Se pensi sia un errore, contattaci
-				<a href="mailto:ciao@traquantopassa.in?subject=Richiesta stazione /{page.params.station}"
-					>via email</a
-				>.
+				<a href="mailto:ciao@traquantopassa.in?subject=Richiesta stazione /{page.params.station}">
+					via email
+				</a>.
 			</p>
 		{:else if page.status === 503}
 			<p>I dati di RFI non sono al momento disponibili 😕</p>

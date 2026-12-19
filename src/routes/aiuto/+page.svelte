@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/Button.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
-	import stopInstructionsImage from '$lib/assets/stop-instructions.png';
+	import stopInstructionsImage from '#lib/assets/stop-instructions.png';
 </script>
 
 <svelte:head>
@@ -14,9 +14,9 @@
 
 <main class="my-8">
 	<p>
-		Puoi cercare o accedere a qualsiasi fermata di Trento con il <strong
-			>codice della fermata</strong
-		>.
+		Puoi cercare o accedere a qualsiasi fermata di Trento con il <strong>
+			codice della fermata
+		</strong>.
 	</p>
 
 	<p>

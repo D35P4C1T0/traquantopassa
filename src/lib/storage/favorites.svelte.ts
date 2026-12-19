@@ -1,5 +1,5 @@
-import { browser } from '$app/environment';
-import { readStored, writeStored, stringArray } from './safe-storage';
+import { browser } from '$app/env';
+import { readStored, writeStored, stringArray } from './safe-storage.js';
 
 class Favorites {
 	value = $state<string[]>([]);

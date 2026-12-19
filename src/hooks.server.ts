@@ -1,9 +1,9 @@
-import type { Handle } from '@sveltejs/kit';
-import * as logger from '$lib/logger';
+import type { Handle } from '@sveltejs/kit/hooks';
+import * as logger from '#lib/logger.js';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	// Container/proxy probes do not carry forwarded client headers.
-	if (event.url.pathname === '/healthz') return resolve(event);
+	if (event.url.pathname === '/healthz' || event.url.pathname === '/health') return resolve(event);
 
 	const ip = event.getClientAddress();
 	logger.info(`${ip} - ${event.request.method} ${event.url.pathname + event.url.search}`);

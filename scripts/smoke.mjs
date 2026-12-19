@@ -23,6 +23,7 @@ try {
 	for (const path of [
 		'/',
 		'/autobus',
+		'/health',
 		'/90001',
 		'/treni',
 		'/treni/trentofs',

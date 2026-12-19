@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/Button.svelte';
-	import type { StopDirection } from '$lib/StopDirection';
+	import Button from '#lib/components/ui/Button.svelte';
+	import type { StopDirection } from '#lib/StopDirection.js';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import Trip from './Trip.svelte';

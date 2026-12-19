@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { readStored, stringArray, writeStored, readTab } from './safe-storage';
+import { readStored, stringArray, writeStored, readTab } from './safe-storage.js';
 afterEach(() => vi.unstubAllGlobals());
 it('rejects invalid JSON and unexpected shapes', () => {
 	const getItem = vi.fn();

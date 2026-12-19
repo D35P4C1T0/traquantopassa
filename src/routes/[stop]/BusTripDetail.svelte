@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext, onMount } from 'svelte';
-	import { timeAgo, type TimeState } from '$lib/clock.svelte';
-	import type { Trip } from '$lib/Trip';
+	import { timeAgo, type TimeState } from '#lib/clock.svelte.js';
+	import type { Trip } from '#lib/Trip.js';
 
 	interface Props {
 		trip: Trip;
@@ -34,9 +34,9 @@
 				<span class="font-semibold">Bus {trip.vehicleId}</span>
 			{/if}
 			{#if trip.lastUpdatedTimestamp !== null}
-				<span class="text-sm text-neutral-400"
-					>ultima posizione {timeAgo(trip.lastUpdatedTimestamp, clock.now, 'appena ricevuta')}</span
-				>
+				<span class="text-sm text-neutral-400">
+					ultima posizione {timeAgo(trip.lastUpdatedTimestamp, clock.now, 'appena ricevuta')}
+				</span>
 			{:else}
 				<span class="text-sm text-neutral-400">Dati in tempo reale non disponibili</span>
 			{/if}

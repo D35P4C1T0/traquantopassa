@@ -1,22 +1,22 @@
 <script lang="ts">
-	import NativeSelect from '$lib/components/ui/NativeSelect.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
+	import NativeSelect from '#lib/components/ui/NativeSelect.svelte';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
 	import { slide, fade } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
-	import ModesSwitch from '$lib/components/ModesSwitch.svelte';
-	import TabButton from '$lib/components/TabButton.svelte';
+	import ModesSwitch from '#lib/components/ModesSwitch.svelte';
+	import TabButton from '#lib/components/TabButton.svelte';
 	import StationBlock from './StationBlock.svelte';
 	import { getContext, onMount } from 'svelte';
-	import type { FavoriteStations } from '$lib/storage/favorites.svelte';
+	import type { FavoriteStations } from '#lib/storage/favorites.svelte.js';
 	import {
 		computeStationsDistances,
 		getCurrentPosition,
 		handleGeolocationError,
 		isGeolocationGranted,
-	} from '$lib/location-helpers';
-	import { getDefaultTab, setDefaultTab, type Tab } from '$lib/storage/stations-default-tab';
+	} from '#lib/location-helpers.js';
+	import { getDefaultTab, setDefaultTab, type Tab } from '#lib/storage/stations-default-tab.js';
 
 	let { data } = $props();
 
@@ -136,8 +136,8 @@
 			{#if activeTab === 'all' && showGeolocationButton}
 				<div in:slide>
 					<Button variant="secondary" onclick={updatePosition} class="w-full">
-						⚠️ Consenti accesso alla posizione</Button
-					>
+						⚠️ Consenti accesso alla posizione
+					</Button>
 				</div>
 			{:else if activeTab === 'all' && loadingGeolocationData}
 				<div class="w-full px-3.5 py-2 text-center">⏳ Caricamento posizione...</div>
