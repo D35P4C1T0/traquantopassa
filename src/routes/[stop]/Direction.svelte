@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '$lib/components/ui/Button.svelte';
 	import type { StopDirection } from '$lib/StopDirection';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
@@ -38,9 +39,10 @@
 		{/each}
 
 		{#if !expanded && !alone && direction.trips.length > COLLAPSED_LIMIT}
-			<button
+			<Button
 				type="button"
-				class="mt-2 cursor-pointer rounded-md bg-neutral-800 px-3 py-1 text-mid no-underline hover:bg-neutral-700"
+				variant="secondary"
+				class="mt-2"
 				onclick={() => {
 					expanded = !expanded;
 					showMoreInProgress = true;
@@ -50,7 +52,7 @@
 				}}
 			>
 				Mostra altri {direction.trips.length - COLLAPSED_LIMIT}
-			</button>
+			</Button>
 		{/if}
 	{:else}
 		<div class="text-center">Nessun autobus previsto per oggi</div>

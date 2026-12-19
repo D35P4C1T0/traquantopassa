@@ -1,6 +1,15 @@
 {
 	"stops": [
 		{
+			"stopId": 3,
+			"stopName": "Stazione FS",
+			"town": "Trento",
+			"stopCode": "20125p",
+			"stopLat": 46.07,
+			"stopLon": 11.12,
+			"routes": [{ "routeId": 5 }]
+		},
+		{
 			"stopId": 1,
 			"stopName": "Stazione Test",
 			"town": "Trento",

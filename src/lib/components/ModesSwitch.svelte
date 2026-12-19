@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '$lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
 
 	interface Props {
@@ -11,29 +12,17 @@
 </script>
 
 <div class="flex gap-2">
-	<a
-		href={stopSlug ? resolve('/[stop]', { stop: stopSlug }) : resolve('/')}
-		class="flex h-8 cursor-pointer items-center rounded-md px-3 no-underline"
-		class:bg-neutral-100={isBus}
-		class:hover:bg-neutral-200={isBus}
-		class:text-neutral-800={isBus}
-		class:font-semibold={isBus}
-		class:bg-neutral-800={!isBus}
-		class:hover:bg-neutral-700={!isBus}
+	<Button
+		href={stopSlug ? resolve('/[stop]', { stop: stopSlug }) : resolve('/autobus')}
+		variant={isBus ? 'default' : 'secondary'}
 	>
 		Autobus
-	</a>
+	</Button>
 
-	<a
+	<Button
 		href={stationSlug ? resolve('/treni/[station]', { station: stationSlug }) : resolve('/treni')}
-		class="flex h-8 cursor-pointer items-center rounded-md px-3 no-underline"
-		class:bg-neutral-100={!isBus}
-		class:hover:bg-neutral-200={!isBus}
-		class:text-neutral-800={!isBus}
-		class:font-semibold={!isBus}
-		class:bg-neutral-800={isBus}
-		class:hover:bg-neutral-700={isBus}
+		variant={!isBus ? 'default' : 'secondary'}
 	>
 		Treni
-	</a>
+	</Button>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '$lib/components/ui/Button.svelte';
 	import type { Trip, ExpandedTripState } from '$lib/Trip';
 	import LiveTripAnimation from './LiveTripAnimation.svelte';
 	import PulsingMinutes from './PulsingMinutes.svelte';
@@ -27,7 +28,8 @@
 	}
 </script>
 
-<button
+<Button
+	variant="plain"
 	type="button"
 	class="mb-2 flex w-full cursor-pointer items-center gap-x-4 text-left"
 	aria-expanded={expanded}
@@ -89,7 +91,7 @@
 	<LiveTripAnimation
 		live={trip.delay != null ? (outdated || trip.isOutdated || stale ? 'yellow' : 'green') : null}
 	/>
-</button>
+</Button>
 
 {#if expanded}
 	<div transition:slide={{ duration: 300 }}>

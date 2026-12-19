@@ -1,30 +1,18 @@
-import * as stopsService from '$lib/server/stops-service';
-import * as routesService from '$lib/server/routes-service';
-import * as stopsRankingService from '$lib/server/stops-ranking-service';
-import { error } from '@sveltejs/kit';
+import { getStopGroupsResource } from '$lib/server/stops-service';
+import { getStationList } from '$lib/server/stations-service';
 import * as logger from '$lib/logger';
 
 export async function load() {
-	let stops, routes, rankings;
-	let metadataStale = false;
+	const stations = getStationList().map(({ slug, name }) => ({ slug, name }));
 	try {
-		const [stopResult, routeResult] = await Promise.all([
-			stopsService.getStopGroupsResource(),
-			routesService.getRoutesResource(),
-		]);
-		stops = stopResult.value;
-		routes = routeResult.value;
-		metadataStale = stopResult.stale || routeResult.stale;
-		rankings = await stopsRankingService.getRankings(stops);
-	} catch (e) {
-		logger.error('Error while fetching stops/routes', e);
-		error(503);
+		const { value, stale } = await getStopGroupsResource();
+		return {
+			stations,
+			buses: value.map(({ code, name, slugs }) => ({ code, name, slug: slugs[0] })),
+			stale,
+		};
+	} catch (error) {
+		logger.error('Error while fetching bus stops', error);
+		return { stations, buses: [], stale: true };
 	}
-
-	return {
-		stops,
-		routes,
-		rankings,
-		metadataStale,
-	};
 }

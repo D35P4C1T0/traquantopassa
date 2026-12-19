@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '$lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
 </script>
 
@@ -43,29 +44,16 @@
 	</p>
 
 	<p class="mt-10">
-		<a
-			class="rounded-md bg-neutral-800 px-3 py-2 no-underline hover:bg-neutral-700"
-			href={resolve('/')}
-		>
-			🚍 Lista fermate autobus
-		</a>
+		<Button variant="secondary" href={resolve('/autobus')}>🚍 Lista fermate autobus</Button>
 	</p>
 
 	<p class="mt-6">
-		<a
-			class="rounded-md bg-neutral-800 px-3 py-2 no-underline hover:bg-neutral-700"
-			href={resolve('/treni')}
-		>
-			🚆 Lista stazioni treni
-		</a>
+		<Button variant="secondary" href={resolve('/treni')}>🚆 Lista stazioni treni</Button>
 	</p>
 
 	<p class="mt-6">
-		<a
-			class="rounded-md bg-neutral-800 px-3 py-2 no-underline hover:bg-neutral-700"
-			href={resolve('/aiuto')}
-		>
+		<Button variant="secondary" href={resolve('/aiuto')}>
 			❓ Istruzioni per trovare le fermate
-		</a>
+		</Button>
 	</p>
 </main>

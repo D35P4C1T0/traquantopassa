@@ -68,7 +68,8 @@
 	}
 
 	body {
-		@apply bg-neutral-900 text-white;
+		@apply bg-background text-white;
+		color-scheme: dark;
 	}
 
 	a {
@@ -89,4 +90,16 @@
 		transition-duration: 0.01ms !important;
 		scroll-behavior: auto !important;
 	}
+}
+
+@theme {
+	--color-background: #141518;
+	--color-card: #202126;
+	--color-primary: #bdb1ff;
+	--color-primary-foreground: #221941;
+	--color-secondary: #303138;
+	--color-accent: #383942;
+	--color-muted-foreground: #adadb9;
+	--color-input: #454650;
+	--color-ring: #bdb1ff;
 }

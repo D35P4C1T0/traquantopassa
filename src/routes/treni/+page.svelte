@@ -1,4 +1,7 @@
 <script lang="ts">
+	import NativeSelect from '$lib/components/ui/NativeSelect.svelte';
+	import Input from '$lib/components/ui/Input.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
 	import { slide, fade } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
@@ -131,45 +134,48 @@
 				: 'mt-8'}
 		>
 			{#if activeTab === 'all' && showGeolocationButton}
-				<button onclick={updatePosition} in:slide class="block w-full px-3.5 py-2 text-center">
-					⚠️ Consenti accesso alla posizione
-				</button>
+				<div in:slide>
+					<Button variant="secondary" onclick={updatePosition} class="w-full">
+						⚠️ Consenti accesso alla posizione</Button
+					>
+				</div>
 			{:else if activeTab === 'all' && loadingGeolocationData}
 				<div class="w-full px-3.5 py-2 text-center">⏳ Caricamento posizione...</div>
 			{/if}
 
 			{#if activeTab === 'filter'}
 				<div class="mt-4 flex gap-x-4 gap-y-3 max-sm:flex-col">
-					<input
+					<Input
 						type="search"
 						aria-label="Cerca per nome o codice"
 						placeholder="🔍 Cerca stazione..."
-						class="w-full basis-1/2 rounded-md bg-neutral-800 px-3.5 py-2 text-neutral-100 focus:outline-2 focus:outline-neutral-700"
+						class="basis-1/2"
 						bind:value={searchTerm}
 					/>
 
-					<select
+					<NativeSelect
 						aria-label="Filtra per linea o ferrovia"
 						bind:value={selectedRailway}
-						class="w-full basis-1/2 rounded-md bg-neutral-800 px-3.5 py-2 text-neutral-100 focus:outline-2 focus:outline-neutral-700"
+						class="w-full basis-1/2"
 					>
 						<option value="">🚂 Filtra per ferrovia</option>
 						{#each data.railways as railway (railway)}
 							<option value={railway}>{railway}</option>
 						{/each}
-					</select>
+					</NativeSelect>
 				</div>
 
 				{#if searchTerm || selectedRailway}
-					<button
-						class="mt-4 w-full rounded-md bg-neutral-800 px-3.5 py-2 hover:bg-neutral-700"
+					<Button
+						variant="secondary"
+						class="mt-4 w-full"
 						onclick={() => {
 							searchTerm = '';
 							selectedRailway = '';
 						}}
 					>
 						❌ Rimuovi filtri
-					</button>
+					</Button>
 				{/if}
 			{/if}
 
@@ -203,10 +209,5 @@
 </main>
 
 <footer class="mt-14 mb-12 text-center">
-	<a
-		class="rounded-md bg-neutral-800 px-3 py-2 no-underline hover:bg-neutral-700"
-		href={resolve('/info')}
-	>
-		ℹ️ Informazioni
-	</a>
+	<Button variant="secondary" href={resolve('/info')}>ℹ️ Informazioni</Button>
 </footer>

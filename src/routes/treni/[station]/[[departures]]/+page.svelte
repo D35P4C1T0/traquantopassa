@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '$lib/components/ui/Button.svelte';
 	import { createBoardClock, timeAgo } from '$lib/clock.svelte';
 	import { startRefresh } from '$lib/refresh';
 	import DataStatus from '$lib/components/DataStatus.svelte';
@@ -106,8 +107,9 @@
 				{/key}
 
 				{#if !showMore && details.trains.length > limit}
-					<button
-						class="mt-2 cursor-pointer rounded-md bg-neutral-800 px-3 py-1 text-mid no-underline hover:bg-neutral-700"
+					<Button
+						variant="secondary"
+						class="mt-2"
 						onclick={() => {
 							showMore = true;
 							showMoreInProgress = true;
@@ -117,7 +119,7 @@
 						}}
 					>
 						Mostra tutti
-					</button>
+					</Button>
 				{/if}
 			{:else}
 				<div class="text-center">Nessun treno previsto</div>

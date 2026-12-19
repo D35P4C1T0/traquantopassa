@@ -22,6 +22,7 @@ try {
 	assert.ok(ready, 'Server ready within ten seconds');
 	for (const path of [
 		'/',
+		'/autobus',
 		'/90001',
 		'/treni',
 		'/treni/trentofs',

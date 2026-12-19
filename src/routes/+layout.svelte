@@ -1,8 +1,11 @@
 <script lang="ts">
+	import Button from '$lib/components/ui/Button.svelte';
 	import '$lib/polyfills';
 	import '@fontsource-variable/inter';
 	import '../app.css';
-	import { navigating } from '$app/state';
+	import { resolve } from '$app/paths';
+	import { ArrowLeft } from '@lucide/svelte';
+	import { navigating, page } from '$app/state';
 	import { onMount, setContext, type Snippet } from 'svelte';
 	import type { Topbar } from 'topbar';
 	import { favoriteStopsStore } from '$lib/storage/favorites.svelte';
@@ -47,5 +50,10 @@
 </svelte:head>
 
 <div class="mx-auto mt-10 max-w-[600px] px-5">
+	{#if page.route.id !== '/'}
+		<Button variant="ghost" href={resolve('/')} class="mb-4 text-primary"
+			><ArrowLeft class="size-4" />Le mie fermate</Button
+		>
+	{/if}
 	{@render children?.()}
 </div>

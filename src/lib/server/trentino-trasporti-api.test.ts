@@ -12,7 +12,7 @@ it('validates metadata shapes and HTTP status', async () => {
 		.mockResolvedValueOnce(Response.json({ error: 'bad' }))
 		.mockResolvedValueOnce(new Response('error', { status: 401 }));
 	vi.stubGlobal('fetch', fetch);
-	expect(await getStops()).toHaveLength(1);
+	expect(await getStops()).toEqual(fixture.stops);
 	await expect(getRoutes()).rejects.toThrow('Invalid upstream');
 	await expect(getTrips(1, 15)).rejects.toThrow('401');
 });
@@ -29,5 +29,5 @@ it('filters disused stops with null routes and preserves valid stops', async () 
 			Response.json([...fixture.stops, { ...fixture.stops[0], stopId: 2, routes: null }]),
 		),
 	);
-	expect(await getStops()).toHaveLength(1);
+	expect(await getStops()).toEqual(fixture.stops);
 });

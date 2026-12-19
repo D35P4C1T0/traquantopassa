@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '$lib/components/ui/Button.svelte';
 	import type { Train } from '$lib/Train';
 	import type { ExpandedTripState } from '$lib/Trip';
 	import { getContext } from 'svelte';
@@ -20,7 +21,8 @@
 	}
 </script>
 
-<button
+<Button
+	variant="plain"
 	type="button"
 	class="mb-2 flex w-full cursor-pointer items-center gap-x-3 text-left sm:gap-x-4"
 	aria-expanded={expanded}
@@ -75,7 +77,7 @@
 	>
 		{train.delay}
 	</span>
-</button>
+</Button>
 
 {#if expanded}
 	<div transition:slide={{ duration: 300 }}>
