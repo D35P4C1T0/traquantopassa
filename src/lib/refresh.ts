@@ -8,10 +8,10 @@ export function startRefresh(
 	let stopped = false;
 	let running = false;
 	const visible = () => document.visibilityState !== 'hidden';
-	function schedule() {
+	const schedule = () => {
 		clearTimeout(timer);
 		if (!stopped && visible()) timer = setTimeout(run, interval);
-	}
+	};
 	async function run() {
 		if (stopped || running || !visible()) return;
 		running = true;
@@ -25,23 +25,23 @@ export function startRefresh(
 			schedule();
 		}
 	}
-	function visibilityChanged() {
+	const onVisibility = () => {
 		clearTimeout(timer);
 		if (visible()) void run();
-	}
-	document.addEventListener('visibilitychange', visibilityChanged);
+	};
+	document.addEventListener('visibilitychange', onVisibility);
 	schedule();
 	return () => {
 		stopped = true;
 		clearTimeout(timer);
-		document.removeEventListener('visibilitychange', visibilityChanged);
+		document.removeEventListener('visibilitychange', onVisibility);
 	};
 }
 
 export async function fetchBoard<T extends { lastUpdatedAt: Date }>(url: string): Promise<T> {
-	const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
-	if (!response.ok) throw new Error(`Board HTTP ${response.status}`);
-	const body = await response.json();
+	const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+	if (!res.ok) throw new Error(`Board HTTP ${res.status}`);
+	const body = await res.json();
 	const lastUpdatedAt = new Date(body?.details?.lastUpdatedAt);
 	if (!body?.details || !Number.isFinite(lastUpdatedAt.getTime()))
 		throw new Error('Invalid board response');

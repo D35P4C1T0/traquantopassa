@@ -1,5 +1,5 @@
-import { getStopGroupsResource } from '#lib/server/stops-service.js';
-import { getStationList } from '#lib/server/stations-service.js';
+import { getStopGroupsResource } from '#lib/server/bus.js';
+import { getStationList } from '#lib/server/rfi.js';
 import * as logger from '#lib/logger.js';
 
 export async function load() {
@@ -11,8 +11,8 @@ export async function load() {
 			buses: value.map(({ code, name, slugs }) => ({ code, name, slug: slugs[0] })),
 			stale,
 		};
-	} catch (error) {
-		logger.error('Error while fetching bus stops', error);
+	} catch (err) {
+		logger.error('Error while fetching bus stops', err);
 		return { stations, buses: [], stale: true };
 	}
 }

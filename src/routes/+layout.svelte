@@ -1,21 +1,14 @@
 <script lang="ts">
-	import Button from '#lib/components/ui/Button.svelte';
 	import '@fontsource-variable/inter/index.css';
 	import '../app.css';
-	import { resolve } from '$app/paths';
-	import { ArrowLeft } from '@lucide/svelte';
-	import { navigating, page } from '$app/state';
 	import { setContext, type Snippet } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { navigating, page } from '$app/state';
+	import { ArrowLeft } from '@lucide/svelte';
+	import { Favorites } from '#lib/storage.svelte.js';
+	import Button from '#lib/components/Button.svelte';
 
-	import { Favorites } from '#lib/storage/favorites.svelte.js';
-
-	interface Props {
-		children?: Snippet;
-		data: import('./$types.js').LayoutData;
-	}
-
-	let { children, data }: Props = $props();
-
+	let { children, data }: { children?: Snippet; data: import('./$types.js').LayoutData } = $props();
 	setContext('favorites', new Favorites('tqp_stops_favorites'));
 </script>
 
@@ -28,6 +21,7 @@
 		></script>
 	{/if}
 </svelte:head>
+
 {#if navigating.to}
 	<div
 		class="navigation-progress pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-amber-400"

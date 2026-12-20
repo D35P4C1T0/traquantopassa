@@ -1,15 +1,16 @@
-import { getStationList } from '#lib/server/stations-service.js';
+import { getStationList } from '#lib/server/rfi.js';
+
 export function load() {
 	const stations = getStationList();
 	const lines = [...new Set(stations.flatMap((s) => s.railways))].map((name) => ({
+		id: name,
 		name,
 		label: name,
-		id: name,
 	}));
 	return {
-		places: stations.map(({ railways, ...station }) => ({
-			...station,
-			lines: lines.filter((line) => railways.includes(line.name)),
+		places: stations.map(({ railways, ...s }) => ({
+			...s,
+			lines: lines.filter((l) => railways.includes(l.name)),
 		})),
 		lines,
 	};

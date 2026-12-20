@@ -1,8 +1,9 @@
 <script lang="ts">
-	import Button from './ui/Button.svelte';
-	import type { Favorites } from '#lib/storage/favorites.svelte.js';
 	import { getContext } from 'svelte';
 	import { Star } from '@lucide/svelte';
+	import type { Favorites } from '#lib/storage.svelte.js';
+	import Button from './Button.svelte';
+
 	let { id, className = '' }: { id: string; className?: string } = $props();
 	const favorites = getContext<Favorites>('favorites');
 	const saved = $derived(favorites.value.includes(id));

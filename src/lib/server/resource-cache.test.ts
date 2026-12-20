@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ResourceCache } from './resource-cache.js';
+import { ResourceCache } from './util.js';
 afterEach(() => vi.useRealTimers());
 
 describe('ResourceCache', () => {

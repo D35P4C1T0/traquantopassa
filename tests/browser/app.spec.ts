@@ -146,11 +146,11 @@ test('directions expand independently and position age updates between polls', a
 	await second.click();
 	await expect(second).toHaveAttribute('aria-expanded', 'true');
 	expect(await second.boundingBox()).toEqual(before);
-	await expect(trip.locator('.bg-green-500')).toHaveCount(1);
+	await expect(trip.locator('.bg-sky-400')).toHaveCount(1);
 	await page.clock.fastForward(10_000);
 	await expect(page.getByText('aggiornato 10 secondi fa', { exact: true })).toBeVisible();
 	await expect(page.getByText('ultima posizione 5 minuti fa', { exact: true })).toHaveCount(2);
-	await expect(trip.locator('.bg-yellow-500')).toHaveCount(1);
+	await expect(trip.locator('.bg-amber-400')).toHaveCount(1);
 });
 
 test('personal stops survive reload and sync across tabs', async ({ page, context }) => {
@@ -178,6 +178,10 @@ test('personal stops survive reload and sync across tabs', async ({ page, contex
 	await other.getByRole('button', { name: 'Modifica' }).click();
 	await other.getByRole('button', { name: 'Sposta su Stazione Test Bus' }).click();
 	await other.getByRole('button', { name: 'Rimuovi Piazza Dante Bus' }).click();
+	await other.getByRole('dialog').getByRole('button', { name: 'Annulla' }).click();
+	await expect(links).toHaveCount(4);
+	await other.getByRole('button', { name: 'Rimuovi Piazza Dante Bus' }).click();
+	await other.getByRole('dialog').getByRole('button', { name: 'Rimuovi' }).click();
 	await expect(links).toHaveText(['Treno Piazza Dante', 'Bus Stazione Test', 'Treno Mezzocorona']);
 	await page.reload();
 	await expect(links.nth(1)).toHaveAttribute('href', '/90001');
@@ -189,11 +193,13 @@ test('personal stops survive reload and sync across tabs', async ({ page, contex
 test('empty layout persists and can be rebuilt from the station list', async ({ page }) => {
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Modifica' }).click();
-	for (let i = 0; i < 3; i++)
+	for (let i = 0; i < 3; i++) {
 		await page
 			.getByRole('button', { name: /Rimuovi/ })
 			.first()
 			.click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Rimuovi' }).click();
+	}
 	await page.reload();
 	await expect(page.getByText(/Aggiungi una fermata/)).toBeVisible();
 	await page.getByRole('button', { name: 'Aggiungi fermata' }).click();
@@ -297,8 +303,20 @@ test('editing keeps row heights and saves accents by stop across tabs and reorde
 	await expect(rows.nth(1).locator('a svg').first()).toHaveCSS('color', 'rgb(196, 181, 253)');
 	await page.getByRole('button', { name: 'Modifica' }).click();
 	await color.click();
+	await page.getByLabel('Colore personalizzato').fill('#ff3366');
+	await expect(train).toHaveCSS('color', 'rgb(255, 51, 102)');
 	await page.getByRole('button', { name: 'Ripristina colore' }).click();
 	await expect(train).toHaveCSS('color', original);
+	await page.getByRole('button', { name: 'Rinomina Piazza Dante Treno' }).click();
+	await page.getByLabel('Nuovo nome').fill('Casa');
+	await page.getByRole('button', { name: 'Salva' }).click();
+	await expect(other.locator('a[href="/treni/trentofs"]')).toContainText('Casa');
+	await page.reload();
+	await expect(page.locator('a[href="/treni/trentofs"]')).toContainText('Casa');
+	await page.getByRole('button', { name: 'Modifica' }).click();
+	await page.getByRole('button', { name: 'Rinomina Casa Treno' }).click();
+	await page.getByRole('button', { name: 'Ripristina nome' }).click();
+	await expect(other.locator('a[href="/treni/trentofs"]')).toContainText('Piazza Dante');
 });
 
 test('offline notice and transport controls follow the current board', async ({

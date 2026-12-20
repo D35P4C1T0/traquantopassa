@@ -6,6 +6,8 @@
 		stopSlug,
 		stationSlug,
 	}: { isBus?: boolean; stopSlug?: string; stationSlug?: string } = $props();
+	const link =
+		'flex min-h-11 items-center justify-center gap-2 rounded-lg no-underline hover:text-white aria-[current=page]:bg-secondary aria-[current=page]:text-white aria-[current=page]:shadow-[0_1px_3px_#0005,inset_0_1px_#ffffff12]';
 </script>
 
 <nav
@@ -13,12 +15,14 @@
 	class="grid grid-cols-2 rounded-xl bg-black/30 p-1 text-sm font-medium text-neutral-400 ring-1 ring-white/10"
 >
 	<a
+		class={link}
 		href={stopSlug ? resolve('/[stop]', { stop: stopSlug }) : resolve('/autobus')}
 		aria-current={isBus ? 'page' : undefined}
 	>
 		<BusFront class="size-4.5 text-teal-300" />Autobus
 	</a>
 	<a
+		class={link}
 		href={stationSlug
 			? resolve('/treni/[station]/[[departures]]', { station: stationSlug })
 			: resolve('/treni')}
@@ -27,25 +31,3 @@
 		<TrainFront class="size-4.5 text-amber-400" />Treni
 	</a>
 </nav>
-
-<style>
-	a {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.5rem;
-		min-height: 2.75rem;
-		text-decoration: none;
-		border-radius: 0.5rem;
-	}
-	a:hover,
-	a[aria-current] {
-		color: white;
-	}
-	a[aria-current] {
-		background: var(--color-secondary);
-		box-shadow:
-			0 1px 3px #0005,
-			inset 0 1px #ffffff12;
-	}
-</style>

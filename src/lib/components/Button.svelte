@@ -32,7 +32,7 @@
 
 {#if href}
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- Callers resolve typed routes. -->
-	<a data-slot="button" class={styles} {href} {...rest}>{@render children?.()}</a>
+	<a class={styles} {href} {...rest}>{@render children?.()}</a>
 {:else}
-	<button data-slot="button" class={styles} {type} {...rest}>{@render children?.()}</button>
+	<button class={styles} {type} {...rest}>{@render children?.()}</button>
 {/if}

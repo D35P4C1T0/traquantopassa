@@ -9,13 +9,13 @@ export function createBoardClock(): TimeState {
 	const clock = $state({ now: Date.now() });
 	onMount(() => {
 		let timer: ReturnType<typeof setInterval> | undefined;
-		function sync() {
+		const sync = () => {
 			clearInterval(timer);
 			if (document.visibilityState !== 'hidden') {
 				clock.now = Date.now();
-				timer = setInterval(() => (clock.now = Date.now()), 1_000);
+				timer = setInterval(() => (clock.now = Date.now()), 5_000);
 			}
-		}
+		};
 		sync();
 		document.addEventListener('visibilitychange', sync);
 		return () => {
@@ -27,9 +27,9 @@ export function createBoardClock(): TimeState {
 }
 
 export function timeAgo(timestamp: number, now: number, justNow = 'proprio ora'): string {
-	const seconds = Math.max(0, Math.floor((now - timestamp) / 5_000) * 5);
-	if (seconds === 0) return justNow;
-	if (seconds < 60) return `${seconds} secondi fa`;
-	const minutes = Math.floor(seconds / 60);
-	return `${minutes} ${minutes === 1 ? 'minuto' : 'minuti'} fa`;
+	const s = Math.max(0, Math.floor((now - timestamp) / 5_000) * 5);
+	if (!s) return justNow;
+	if (s < 60) return `${s} secondi fa`;
+	const m = Math.floor(s / 60);
+	return `${m} ${m === 1 ? 'minuto' : 'minuti'} fa`;
 }

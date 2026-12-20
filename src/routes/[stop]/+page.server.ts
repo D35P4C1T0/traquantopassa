@@ -1,4 +1,2 @@
-import { getStopBoard } from '#lib/server/boards.js';
-export function load({ params }) {
-	return getStopBoard(params.stop);
-}
+import { getStopBoard } from '#lib/server/bus.js';
+export const load = ({ params }: { params: { stop: string } }) => getStopBoard(params.stop);

@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Notice from '#lib/components/Notice.svelte';
 	import { RefreshCw } from '@lucide/svelte';
-	let online = $state(true);
 	import FooterNavigation from '#lib/components/FooterNavigation.svelte';
+	import Notice from '#lib/components/Notice.svelte';
+
+	let online = $state(true);
 	const train = $derived(page.route.id?.startsWith('/treni'));
 	const missing = $derived(page.status === 404);
 	const subject = $derived(
@@ -30,9 +31,7 @@
 				{!online
 					? 'Controlla la connessione e riprova.'
 					: page.status === 503
-						? 'Non riusciamo a recuperare gli orari di ' +
-							(train ? 'RFI' : 'Trentino Trasporti') +
-							'.'
+						? `Non riusciamo a recuperare gli orari di ${train ? 'RFI' : 'Trentino Trasporti'}.`
 						: 'Non riusciamo a caricare la pagina.'}
 			</div>
 			<button

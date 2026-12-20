@@ -1,31 +1,35 @@
 <script lang="ts">
 	import { onMount, setContext } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { Flag, WifiOff, CircleAlert, ChevronDown } from '@lucide/svelte';
+	import {
+		ArrowDownLeft,
+		ArrowUpRight,
+		ChevronDown,
+		CircleAlert,
+		Flag,
+		WifiOff,
+	} from '@lucide/svelte';
 	import { createBoardClock, timeAgo } from '#lib/clock.svelte.js';
-	import { startRefresh, fetchBoard } from '#lib/refresh.js';
-	import type { StationDetails, StopGroupDetails } from '#lib/Board.js';
-
-	import ModesSwitch from '../ModesSwitch.svelte';
-	import ArrivalsDeparturesSwitch from '../ArrivalsDeparturesSwitch.svelte';
-	import FooterNavigation from '../FooterNavigation.svelte';
-	import FavoriteButton from '../FavoriteButton.svelte';
-
-	import LiveTripAnimation from './LiveTripAnimation.svelte';
+	import { fetchBoard, startRefresh } from '#lib/refresh.js';
+	import type { StationDetails, StopGroupDetails } from '#lib/types.js';
 	import BoardList from './BoardList.svelte';
+	import FavoriteButton from './FavoriteButton.svelte';
+	import FooterNavigation from './FooterNavigation.svelte';
+	import ModesSwitch from './ModesSwitch.svelte';
 
 	type Details = StationDetails | StopGroupDetails;
 	let { initial, baseUrl }: { initial: Details; baseUrl: string } = $props();
 	let details = $derived(initial);
 	let failed = $state(false);
+	let online = $state(true);
 	const clock = createBoardClock();
 	setContext('timeState', clock);
+
 	const station = $derived('trains' in details ? details : null);
-	const title = $derived(station ? 'Stazione di ' + station.name : details.name);
+	const stop = $derived('directions' in details ? details : null);
 	const age = $derived(
 		Math.max(0, Math.floor((clock.now - details.lastUpdatedAt.getTime()) / 1000)),
 	);
-	let online = $state(true);
 	const stale = $derived(!online || details.stale || failed || age > 45);
 	const expired = $derived(age >= 120);
 	const warning = $derived(
@@ -39,6 +43,7 @@
 						? 'Dati parziali'
 						: 'Elenco non aggiornato',
 	);
+
 	onMount(() =>
 		startRefresh(
 			async () => {
@@ -49,21 +54,22 @@
 						: resolve('/api/stops/[stop]', { stop: initial.canonicalSlug });
 				details = await fetchBoard<Details>(url);
 			},
-			(value) => (failed = value),
+			(v) => (failed = v),
 		),
 	);
 </script>
 
 <svelte:window bind:online />
 <svelte:head>
-	<title>{title}</title>
+	<title>{station ? 'Stazione di ' + station.name : details.name}</title>
 	<link rel="canonical" href="{baseUrl}/{station ? 'treni/' : ''}{details.canonicalSlug}" />
 </svelte:head>
+
 <header>
 	<div class="flex items-center justify-between gap-3">
 		<h1 class="page-title">{details.name}</h1>
 		<FavoriteButton
-			id={'trains' in details ? details.id : details.code}
+			id={station ? station.id : stop!.code}
 			className="grid size-11 shrink-0 place-items-center text-neutral-400 hover:text-white"
 		/>
 	</div>
@@ -90,56 +96,77 @@
 			</div>
 		{/if}
 	</div>
-	{#if 'trains' in details}
-		{#if details.stopSlug}
-			<ModesSwitch stopSlug={details.stopSlug} stationSlug={details.canonicalSlug} />
+	{#if station}
+		{#if station.stopSlug}
+			<ModesSwitch stopSlug={station.stopSlug} stationSlug={station.canonicalSlug} />
 		{/if}
-		<ArrivalsDeparturesSwitch
-			isDeparture={details.isDeparture}
-			stationSlug={details.canonicalSlug}
-		/>
-	{:else if details.trainStationSlug}
-		<ModesSwitch isBus stopSlug={details.canonicalSlug} stationSlug={details.trainStationSlug} />
+		<nav class="switch-tabs text-amber-400" aria-label="Orari dei treni">
+			<a
+				href={resolve('/treni/[station]/[[departures]]', { station: station.canonicalSlug })}
+				aria-current={station.isDeparture ? 'page' : undefined}
+			>
+				<ArrowUpRight class="size-4" />Partenze
+			</a>
+			<a
+				href={resolve('/treni/[station]/[[departures]]', {
+					station: station.canonicalSlug,
+					departures: 'arrivi',
+				})}
+				aria-current={!station.isDeparture ? 'page' : undefined}
+			>
+				<ArrowDownLeft class="size-4" />Arrivi
+			</a>
+		</nav>
+	{:else if stop?.trainStationSlug}
+		<ModesSwitch isBus stopSlug={stop.canonicalSlug} stationSlug={stop.trainStationSlug} />
 	{/if}
 </header>
+
 {#if !expired}
 	<main>
-		{#if 'trains' in details}
-			<BoardList rail={details.isDeparture ? 'departures' : 'arrivals'} items={details.trains} />
-		{:else}
-			{#each details.directions as direction, i (i)}
+		{#if station}
+			<BoardList rail={station.isDeparture ? 'departures' : 'arrivals'} items={station.trains} />
+		{:else if stop}
+			{#each stop.directions as direction, i (i)}
 				<BoardList
 					items={direction.trips}
 					heading={direction.name}
-					alone={details.directions.length < 2}
+					alone={stop.directions.length < 2}
 					{stale}
 				/>
 			{/each}
 		{/if}
 	</main>
 {/if}
+
 <footer class="my-5 text-sm text-neutral-400">
 	<details class="space-y-2">
 		<summary class="cursor-pointer py-3">Legenda e aggiornamenti</summary>
-		{#if 'trains' in details}
+		{#if station}
 			<div>
 				<a
-					href="https://iechub.rfi.it/ArriviPartenze/ArrivalsDepartures/Monitor?placeId={details.id}&arrivals={!details.isDeparture}"
+					href="https://iechub.rfi.it/ArriviPartenze/ArrivalsDepartures/Monitor?placeId={station.id}&arrivals={!station.isDeparture}"
 				>
 					RFI
 				</a> · Dati ogni 30 s · Ritardi a intervalli di 5 min
 			</div>
-			{#if details.trains.some((train) => train.isIncomplete || train.isReplacedByBus)}
+			{#if station.trains.some((t) => t.isIncomplete || t.isReplacedByBus)}
 				<div>Verifica i bus sostitutivi sull’orario ufficiale.</div>
 			{/if}
 		{:else}
 			<div>
-				<LiveTripAnimation className="inline-block mr-1" live="green" /> In tempo reale · Aggiornamento
-				ogni 30 s
+				<span
+					role="img"
+					aria-label="Dati in tempo reale"
+					class="live-signal mr-1 inline-block size-2 rounded-full bg-sky-400"
+				></span> In tempo reale · Aggiornamento ogni 30 s
 			</div>
 			<div>
-				<LiveTripAnimation className="inline-block mr-1" live="yellow" /> Posizione di oltre 5 min fa
-				o aggiornamento fallito
+				<span
+					role="img"
+					aria-label="Dati non aggiornati"
+					class="mr-1 inline-block size-2 rounded-full bg-amber-400"
+				></span> Posizione di oltre 5 min fa o aggiornamento fallito
 			</div>
 			<div><Flag class="inline size-4" /> Fine corsa a questa fermata</div>
 		{/if}

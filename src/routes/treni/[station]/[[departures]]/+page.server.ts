@@ -1,4 +1,3 @@
-import { getStationBoard } from '#lib/server/boards.js';
-export function load({ params }) {
-	return getStationBoard(params.station, params.departures);
-}
+import { getStationBoard } from '#lib/server/rfi.js';
+export const load = ({ params }: { params: { station: string; departures?: string } }) =>
+	getStationBoard(params.station, params.departures);
