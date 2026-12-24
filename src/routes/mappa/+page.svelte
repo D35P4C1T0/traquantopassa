@@ -1,5 +1,6 @@
 <script lang="ts">
 	import 'maplibre-gl/dist/maplibre-gl.css';
+	import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { ArrowLeft, BusFront, ChevronRight, Locate, TrainFront, X } from '@lucide/svelte';
@@ -331,6 +332,7 @@
 		void (async () => {
 			const lib = await import('maplibre-gl');
 			if (cancelled) return;
+			lib.setWorkerUrl(maplibreWorkerUrl);
 			maplibregl = lib;
 			const instance = new lib.Map({
 				container,
