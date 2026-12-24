@@ -31,7 +31,13 @@
 	let maplibregl: typeof import('maplibre-gl') | null = null;
 	let map: MapLibreMap | null = null;
 	let geolocate: GeolocateControl | null = null;
-	let busMarkers: Marker[] = [];
+	let busMarkers: {
+		marker: Marker;
+		el: HTMLButtonElement;
+		arrow: HTMLSpanElement;
+		id: string;
+		bearing: number;
+	}[] = [];
 	let ready = false;
 
 	const stopById = $derived(new Map(data.stops.map((s) => [s.id, s])));
@@ -109,16 +115,32 @@
 		source?.setData(traceGeojson);
 	}
 
+	function syncBusArrows() {
+		const mapBearing = map?.getBearing() ?? 0;
+		for (const item of busMarkers) {
+			item.arrow.style.transform = `rotate(${Math.round(item.bearing - mapBearing)}deg)`;
+		}
+	}
+
+	function syncSelectedBusMarker() {
+		const activeId = selectedBus?.id ?? null;
+		for (const item of busMarkers) {
+			item.el.dataset.selected = item.id === activeId ? '1' : '';
+		}
+	}
+
 	function syncBusMarkers() {
-		for (const m of busMarkers) m.remove();
+		for (const item of busMarkers) item.marker.remove();
 		busMarkers = [];
 		if (!maplibregl || !map || !ready || !activeLine || routeLive?.routeId !== activeLine.id) {
 			return;
 		}
+		const mapBearing = map.getBearing();
 		for (const bus of routeLive.vehicles) {
 			const el = document.createElement('button');
 			el.type = 'button';
 			el.className = 'tqp-bus-marker';
+			el.dataset.selected = selectedBus?.id === bus.id ? '1' : '';
 			el.setAttribute(
 				'aria-label',
 				`Bus ${bus.vehicleId ?? activeLine.name} verso ${bus.headsign}`,
@@ -127,7 +149,7 @@
 
 			const arrow = document.createElement('span');
 			arrow.className = 'tqp-bus-arrow';
-			arrow.style.transform = `rotate(${Math.round(bus.bearing)}deg)`;
+			arrow.style.transform = `rotate(${Math.round(bus.bearing - mapBearing)}deg)`;
 
 			const badge = document.createElement('span');
 			badge.className = 'tqp-bus-pill';
@@ -147,7 +169,7 @@
 			const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
 				.setLngLat([bus.lng, bus.lat])
 				.addTo(map);
-			busMarkers.push(marker);
+			busMarkers.push({ marker, el, arrow, id: bus.id, bearing: bus.bearing });
 		}
 	}
 
@@ -174,6 +196,11 @@
 	$effect(() => {
 		void selectedId;
 		syncSelected();
+	});
+
+	$effect(() => {
+		void selectedBus;
+		syncSelectedBusMarker();
 	});
 
 	const fmtMin = (m: number) =>
@@ -474,6 +501,7 @@
 					instance.easeTo({ center: [lng, lat], offset: [0, -70], duration: 260 });
 				});
 
+				instance.on('rotate', syncBusArrows);
 				ready = true;
 				syncSource();
 				syncTrace();
@@ -486,7 +514,7 @@
 		return () => {
 			cancelled = true;
 			ready = false;
-			for (const m of busMarkers) m.remove();
+			for (const item of busMarkers) item.marker.remove();
 			busMarkers = [];
 			geolocate = null;
 			map?.remove();
@@ -866,14 +894,21 @@
 		display: none;
 	}
 	:global(.tqp-bus-marker) {
-		position: relative;
 		display: grid;
 		place-items: center;
 		width: 44px;
 		height: 44px;
+		margin: 0;
+		padding: 0;
 		border: 0;
 		background: transparent;
 		cursor: pointer;
+	}
+	:global(.tqp-bus-marker[data-selected='1'] .tqp-bus-pill) {
+		transform: scale(1.14);
+		box-shadow:
+			0 0 0 4px rgba(255, 255, 255, 0.32),
+			0 4px 12px #000b;
 	}
 	:global(.tqp-bus-arrow) {
 		position: absolute;
