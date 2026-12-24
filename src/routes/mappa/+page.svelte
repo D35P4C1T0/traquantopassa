@@ -733,7 +733,7 @@
 			</div>
 		{:else if selected}
 			<div
-				class="sheet-in pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+				class="sheet-in pointer-events-auto max-h-[calc(100dvh-14.5rem)] w-full overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
 			>
 				<div class="flex items-start justify-between gap-3">
 					<div class="min-w-0">

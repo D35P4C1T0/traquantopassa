@@ -273,7 +273,7 @@
 	class:mt-10={activeRoute === '/'}
 	class:mt-4={activeRoute !== '/'}
 >
-	{#if activeRoute !== '/'}
+	{#if activeRoute !== '/' && activeRoute !== '/mappa'}
 		<Button
 			variant="plain"
 			href={backToMap ? resolve('/mappa') : resolve('/')}

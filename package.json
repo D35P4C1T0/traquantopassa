@@ -20,7 +20,8 @@
 		"test": "vitest run --reporter=tree",
 		"test:dev": "vitest",
 		"smoke": "node scripts/smoke.mjs",
-		"test:browser": "playwright test"
+		"test:browser": "playwright test",
+		"test:ui": "playwright test tests/browser/ui-checks.spec.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

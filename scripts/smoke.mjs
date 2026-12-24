@@ -23,12 +23,16 @@ try {
 	for (const path of [
 		'/',
 		'/autobus',
+		'/mappa',
+		'/aiuto',
+		'/info',
 		'/health',
 		'/90001',
 		'/treni',
 		'/treni/trentofs',
 		'/treni/trentofs/arrivi',
 		'/api/stops/90001',
+		'/api/routes/5',
 		'/api/stations/trentofs?arrivals=1',
 		'/sitemap.xml',
 	]) {
