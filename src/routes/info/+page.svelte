@@ -30,14 +30,24 @@
 			Tra quanto passa è un progetto indipendente, senza legami con Trentino Trasporti, la Provincia
 			autonoma di Trento, RFI o il Gruppo Ferrovie dello Stato Italiane.
 		</p>
-		<a
-			class="mt-2 inline-block underline-offset-4"
-			href="https://github.com/matteocontrini/traquantopassa"
-			target="_blank"
-			rel="noopener"
-		>
-			Codice originale su GitHub
-		</a>
+		<div class="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+			<a
+				class="inline-block underline-offset-4 hover:text-white"
+				href="https://github.com/D35P4C1T0/traquantopassa"
+				target="_blank"
+				rel="noopener"
+			>
+				Repository di questo fork su GitHub
+			</a>
+			<a
+				class="inline-block underline-offset-4 hover:text-white"
+				href="https://github.com/matteocontrini/traquantopassa"
+				target="_blank"
+				rel="noopener"
+			>
+				Progetto originale su GitHub
+			</a>
+		</div>
 	</section>
 </main>
 <FooterNavigation className="mb-10" />

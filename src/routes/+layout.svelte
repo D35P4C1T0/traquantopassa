@@ -29,12 +29,27 @@
 
 	let navHint = $state({ title: '', paired: false });
 	let fromMap = $state(false);
+	let pageEnter = $state(false);
 	const isBoardRoute = (id: string | null | undefined) =>
 		id === '/[stop]' || id === '/treni/[station]/[[departures]]';
 
 	afterNavigate(({ from, to }) => {
 		if (from?.route.id === '/mappa' && isBoardRoute(to?.route.id)) fromMap = true;
 		else if (!isBoardRoute(to?.route.id)) fromMap = false;
+		if (
+			from &&
+			to &&
+			to.route.id !== '/mappa' &&
+			!reveal &&
+			!(
+				from.route.id === '/treni/[station]/[[departures]]' &&
+				to.route.id === '/treni/[station]/[[departures]]' &&
+				from.params?.station === to.params?.station
+			)
+		) {
+			pageEnter = true;
+			setTimeout(() => (pageEnter = false), 190);
+		}
 	});
 
 	const sameStationTab = $derived(
@@ -136,17 +151,20 @@
 		<svelte:element this={exiting ? 'div' : 'header'} class:invisible={exiting}>
 			<svelte:element
 				this={exiting ? 'div' : 'h1'}
-				class="page-title text-[clamp(2rem,9.5vw,3rem)]!"
+				class="page-title text-[clamp(2.25rem,10.5vw,3.35rem)]!"
 			>
 				Tra quanto passa<span class="text-amber-400">?</span>
 			</svelte:element>
 		</svelte:element>
-		<svelte:element this={exiting ? 'div' : 'main'} class="mt-3">
+		<svelte:element this={exiting ? 'div' : 'main'} class="mt-4">
 			<div
 				class="flex min-h-11 items-center justify-between border-b border-neutral-600"
 				class:invisible={exiting}
 			>
-				<svelte:element this={exiting ? 'div' : 'h2'} class="text-sm font-medium text-neutral-400">
+				<svelte:element
+					this={exiting ? 'div' : 'h2'}
+					class="text-base font-medium text-neutral-400"
+				>
 					Le mie fermate
 				</svelte:element>
 			</div>
@@ -259,9 +277,11 @@
 		<Button
 			variant="plain"
 			href={backToMap ? resolve('/mappa') : resolve('/')}
-			class="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-neutral-300 no-underline hover:text-white"
+			class="group mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-neutral-300 no-underline hover:text-white"
 		>
-			<ArrowLeft class="size-4 text-amber-400" />{backToMap ? 'Mappa' : 'Le mie fermate'}
+			<ArrowLeft
+				class="size-4 text-amber-400 transition-transform duration-150 group-hover:-translate-x-0.5"
+			/>{backToMap ? 'Mappa' : 'Le mie fermate'}
 		</Button>
 	{/if}
 	{#if showSkeleton && loadingKind}
@@ -275,6 +295,7 @@
 	{:else}
 		<div
 			class="relative"
+			class:page-enter={pageEnter}
 			class:stop-reveal={Boolean(reveal)}
 			class:stop-reveal-title={Boolean(reveal?.title)}
 		>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, setContext } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { navigating } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import {
 		ArrowDownLeft,
 		ArrowUpRight,
@@ -31,6 +31,25 @@
 
 	const station = $derived('trains' in details ? details : null);
 	const stop = $derived('directions' in details ? details : null);
+	let selectedLine = $derived<string | null>(page.url.searchParams.get('linea')?.trim() || null);
+	const busLines = $derived.by(() => {
+		if (!stop) return [];
+		const seen: Record<string, string> = {};
+		for (const d of stop.directions) {
+			for (const t of d.trips) seen[t.routeName] ??= t.routeColor;
+		}
+		return Object.entries(seen)
+			.map(([name, color]) => ({ name, color }))
+			.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+	});
+	const filteredDirections = $derived.by(() => {
+		if (!stop) return [];
+		if (!selectedLine) return stop.directions;
+		const filtered = stop.directions
+			.map((d) => ({ ...d, trips: d.trips.filter((t) => t.routeName === selectedLine) }))
+			.filter((d) => d.trips.length > 0);
+		return filtered.length ? filtered : [{ name: '', trips: [] }];
+	});
 	const switchingTab = $derived(
 		Boolean(
 			station &&
@@ -138,7 +157,9 @@
 					class="flex min-h-8 w-fit cursor-pointer items-center gap-2 rounded-md bg-amber-400/10 px-2 font-medium text-amber-200"
 				>
 					{#if !online}<WifiOff class="size-4" />{:else}<CircleAlert class="size-4" />{/if}
-					<span role="status">{warning}</span><ChevronDown class="size-4 group-open:rotate-180" />
+					<span role="status">{warning}</span><ChevronDown
+						class="size-4 transition-transform duration-200 group-open:rotate-180"
+					/>
 				</summary>
 				<div class="py-2">
 					Aggiornato {timeAgo(details.lastUpdatedAt.getTime(), clock.now)}.
@@ -187,11 +208,45 @@
 		{:else if station}
 			<BoardList rail={station.isDeparture ? 'departures' : 'arrivals'} items={station.trains} />
 		{:else if stop}
-			{#each stop.directions as direction, i (i)}
+			{#if busLines.length > 1 || selectedLine}
+				<div
+					role="group"
+					aria-label="Filtra per linea autobus"
+					class="mt-3 flex flex-wrap items-center gap-1.5"
+				>
+					{#each busLines as line (line.name)}
+						{@const active = selectedLine === line.name}
+						<button
+							type="button"
+							aria-pressed={active}
+							style:background-color={line.color}
+							class="grid h-8 min-w-8 cursor-pointer place-items-center rounded-lg px-2 text-sm font-bold text-white transition-all duration-150 active:scale-95 {active
+								? 'scale-105 ring-2 ring-white'
+								: selectedLine
+									? 'opacity-40 hover:opacity-85'
+									: 'opacity-90 hover:opacity-100'}"
+							onclick={() => (selectedLine = active ? null : line.name)}
+						>
+							{line.name}
+						</button>
+					{/each}
+					{#if selectedLine && !busLines.some((l) => l.name === selectedLine)}
+						<button
+							type="button"
+							aria-pressed="true"
+							class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-secondary px-2.5 text-xs font-semibold text-white ring-2 ring-white"
+							onclick={() => (selectedLine = null)}
+						>
+							Linea {selectedLine} ×
+						</button>
+					{/if}
+				</div>
+			{/if}
+			{#each filteredDirections as direction, i (i)}
 				<BoardList
 					items={direction.trips}
 					heading={direction.name}
-					alone={stop.directions.length < 2}
+					alone={filteredDirections.length < 2}
 					{stale}
 				/>
 			{/each}

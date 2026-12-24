@@ -552,7 +552,7 @@
 			<div
 				role="group"
 				aria-label="Filtra per linea autobus"
-				class="line-strip pointer-events-auto flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-neutral-950/80 p-1.5 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+				class="bar-in line-strip pointer-events-auto flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-neutral-950/80 p-1.5 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
 			>
 				{#each data.lines as line (line.id)}
 					{@const active = selectedLineId === line.id}
@@ -561,7 +561,7 @@
 						aria-pressed={active}
 						title="{line.name} - {line.longName}"
 						style:background-color={line.color}
-						class="grid h-8 min-w-8 shrink-0 cursor-pointer place-items-center rounded-lg px-2 text-sm font-bold text-white transition-all {active
+						class="grid h-8 min-w-8 shrink-0 cursor-pointer place-items-center rounded-lg px-2 text-sm font-bold text-white transition-all duration-150 active:scale-95 {active
 							? 'scale-105 ring-2 ring-white'
 							: activeLine
 								? 'opacity-45 hover:opacity-85'
@@ -576,7 +576,7 @@
 
 		{#if progressBar}
 			<div
-				class="pointer-events-auto relative overflow-hidden rounded-xl bg-neutral-950/85 px-3 py-1.5 text-xs text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+				class="bar-in pointer-events-auto relative overflow-hidden rounded-xl bg-neutral-950/85 px-3 py-1.5 text-xs text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md"
 			>
 				<div class="flex items-center gap-2">
 					<span
@@ -611,7 +611,7 @@
 		{:else if activeLine}
 			<div
 				role="status"
-				class="pointer-events-auto flex w-fit items-center gap-2 rounded-full bg-neutral-950/85 px-3 py-1.5 text-xs font-medium text-neutral-200 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+				class="bar-in pointer-events-auto flex w-fit items-center gap-2 rounded-full bg-neutral-950/85 px-3 py-1.5 text-xs font-medium text-neutral-200 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
 			>
 				{#if loadingRoute && routeLive?.routeId !== activeLine.id}
 					Caricamento linea {activeLine.name}…
@@ -655,7 +655,7 @@
 
 		{#if selectedBus && activeLine}
 			<div
-				class="trip-detail pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+				class="sheet-in pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
 			>
 				<div class="flex items-start justify-between gap-3">
 					<div class="flex min-w-0 items-center gap-3">
@@ -703,7 +703,7 @@
 			</div>
 		{:else if selected}
 			<div
-				class="trip-detail pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+				class="sheet-in pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
 			>
 				<div class="flex items-start justify-between gap-3">
 					<div class="min-w-0">
@@ -840,7 +840,8 @@
 				<Button
 					href={selected.train
 						? resolve('/treni/[station]/[[departures]]', { station: selected.slug })
-						: resolve('/[stop]', { stop: selected.slug })}
+						: resolve('/[stop]', { stop: selected.slug }) +
+							(activeLine ? `?linea=${encodeURIComponent(activeLine.name)}` : '')}
 					data-nav-title={selected.name}
 					class="mt-2.5 w-full"
 				>
@@ -896,6 +897,10 @@
 		font-weight: 700;
 		border: 2px solid #fff;
 		box-shadow: 0 3px 10px #000a;
+		transition: transform 140ms ease-out;
+	}
+	:global(.tqp-bus-marker:active .tqp-bus-pill) {
+		transform: scale(0.9);
 	}
 	:global(.tqp-bus-dot) {
 		position: absolute;

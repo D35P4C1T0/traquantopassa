@@ -16,5 +16,10 @@
 	aria-pressed={saved}
 	aria-label={saved ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti'}
 >
-	<Star class={['size-6', saved && 'fill-amber-400 text-amber-400']} />
+	<Star
+		class={[
+			'size-6 transition-colors duration-150',
+			saved && 'star-pop fill-amber-400 text-amber-400',
+		]}
+	/>
 </Button>

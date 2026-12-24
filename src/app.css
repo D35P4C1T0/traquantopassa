@@ -34,6 +34,44 @@
 			opacity: 0;
 		}
 	}
+	@keyframes dialog-pop {
+		from {
+			opacity: 0;
+			transform: translateY(8px) scale(0.97);
+		}
+	}
+	@keyframes detail-in {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
+	}
+	@keyframes sheet-in {
+		from {
+			opacity: 0;
+			transform: translateY(14px) scale(0.985);
+		}
+	}
+	@keyframes bar-in {
+		from {
+			opacity: 0;
+			transform: translateY(-6px);
+		}
+	}
+	@keyframes star-pop {
+		0% {
+			transform: scale(1);
+		}
+		45% {
+			transform: scale(1.28);
+		}
+		75% {
+			transform: scale(0.94);
+		}
+		100% {
+			transform: scale(1);
+		}
+	}
 	@keyframes name-reveal {
 		from {
 			opacity: 0;
@@ -56,15 +94,35 @@
 	}
 	@keyframes signal {
 		50% {
-			opacity: 0.45;
+			opacity: 0.4;
 		}
 	}
 	.navigation-progress {
 		animation: progress 4s cubic-bezier(0.15, 0.7, 0.25, 1) 150ms both;
 	}
-	dialog[open],
+	dialog[open] {
+		animation: reveal 160ms ease-out;
+	}
+	dialog[open].dialog-pop {
+		animation: dialog-pop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	dialog[open]::backdrop {
+		animation: reveal 180ms ease-out;
+	}
 	.trip-detail {
-		animation: reveal 130ms ease-out;
+		animation: detail-in 190ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.sheet-in {
+		animation: sheet-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.bar-in {
+		animation: bar-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.page-enter {
+		animation: reveal 170ms ease-out;
+	}
+	.star-pop {
+		animation: star-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	.skeleton-out [data-skel-row] {
 		animation: skeleton-row-out 220ms cubic-bezier(0.4, 0, 0.2, 1) calc(var(--i, 0) * 45ms) both;
@@ -102,7 +160,7 @@
 		animation: name-reveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 	.live-signal {
-		animation: signal 800ms ease-in-out 2;
+		animation: signal 2.4s ease-in-out infinite;
 	}
 	button > svg,
 	button[aria-haspopup] > span,
@@ -116,8 +174,8 @@
 	}
 	.switch-tabs > :is([aria-pressed], a) {
 		transition:
-			color 120ms,
-			border-color 120ms;
+			color 140ms,
+			border-color 140ms;
 	}
 }
 

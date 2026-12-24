@@ -62,7 +62,7 @@
 	const collator = new Intl.Collator('it', { numeric: true });
 	const defaultOrigin: Coordinates = { latitude: 46.071756, longitude: 11.119511 };
 	const rowNameClass =
-		'min-w-0 text-xl leading-tight font-medium tracking-tight wrap-anywhere max-xs:text-lg max-[370px]:text-base';
+		'min-w-0 text-2xl leading-tight font-medium tracking-tight wrap-anywhere max-xs:text-xl max-[370px]:text-lg';
 
 	const favorites = getContext<Favorites>('favorites');
 	let { data } = $props();
@@ -378,18 +378,18 @@
 <svelte:head><title>Le mie fermate · Tra quanto passa</title></svelte:head>
 
 <header>
-	<h1 class="page-title text-[clamp(2rem,9.5vw,3rem)]!">
+	<h1 class="page-title text-[clamp(2.25rem,10.5vw,3.35rem)]!">
 		Tra quanto passa<span class="text-amber-400">?</span>
 	</h1>
 </header>
 
-<main class="mt-3">
+<main class="mt-4">
 	<div class="flex items-center justify-between border-b border-neutral-600">
-		<h2 class="text-sm font-medium text-neutral-400">Le mie fermate</h2>
+		<h2 class="text-base font-medium text-neutral-400">Le mie fermate</h2>
 		{#if ids.length || editing}
 			<Button
 				variant="plain"
-				class="min-h-11 min-w-16 text-right text-sm font-medium hover:underline"
+				class="min-h-11 min-w-20 text-right text-base font-medium hover:underline"
 				onclick={() => (editing = !editing)}
 			>
 				{editing ? 'Fine' : 'Modifica'}
@@ -407,10 +407,10 @@
 			{@const Icon = icons[iconIdFor(id)].component}
 			{#snippet transport()}
 				<span
-					class="flex w-12 shrink-0 flex-col items-center gap-1 text-[0.6875rem] font-semibold tracking-wider uppercase"
+					class="flex w-12 shrink-0 flex-col items-center gap-1 text-xs font-semibold tracking-wider uppercase"
 					style:color={accent(id)}
 				>
-					<Icon class="size-5" />
+					<Icon class="size-6" />
 					{mode}
 				</span>
 			{/snippet}
@@ -425,7 +425,7 @@
 				<div class:invisible={editing} inert={editing}>
 					{#if stop || id === 'bus:20125'}
 						<a
-							class="flex items-center gap-3 py-4 no-underline hover:bg-white/5 focus-visible:outline-offset-[-3px]"
+							class="group flex items-center gap-3 py-4 no-underline transition-colors duration-150 hover:bg-white/5 focus-visible:outline-offset-[-3px]"
 							data-nav-title={stop?.boardName ?? name}
 							data-nav-paired={stop?.slug === 'trentofs' || stop?.slug === 'stazione'
 								? '1'
@@ -436,7 +436,9 @@
 						>
 							{@render transport()}
 							<span class="grow {rowNameClass}">{name}</span>
-							<ChevronRight class="size-4 shrink-0 text-neutral-500" />
+							<ChevronRight
+								class="size-4 shrink-0 text-neutral-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-neutral-300"
+							/>
 						</a>
 					{:else}
 						<div class="flex items-center gap-4 p-4">
@@ -523,58 +525,64 @@
 	</ul>
 	<Button
 		variant="plain"
-		class="flex min-h-14 items-center gap-3 text-base font-medium hover:underline"
+		class="flex min-h-14 items-center gap-3 text-lg font-medium hover:underline"
 		onclick={openPicker}
 	>
-		<Plus class="mx-3.5 size-5 text-amber-400" />Aggiungi fermata
+		<Plus class="mx-3 size-6 text-amber-400" />Aggiungi fermata
 	</Button>
 	{#if data.stale}<Notice title="Elenco autobus non aggiornato">Riprova tra poco.</Notice>{/if}
 </main>
-<nav aria-label="Esplora orari" class="mt-6">
-	<h2 class="border-b border-neutral-600 pb-2 text-sm font-medium text-neutral-400">
+<nav aria-label="Esplora orari" class="mt-7">
+	<h2 class="border-b border-neutral-600 pb-2 text-base font-medium text-neutral-400">
 		Tutti gli orari
 	</h2>
 	<a
 		href={resolve('/autobus')}
-		class="flex items-center gap-3 border-b border-white/15 py-3.5 no-underline hover:bg-white/5"
+		class="group flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
 	>
 		<span class="grid w-12 shrink-0 place-items-center text-teal-300">
-			<BusFront class="size-5" />
+			<BusFront class="size-6" />
 		</span>
 		<span class="min-w-0 grow">
-			<span class="block text-lg leading-tight font-medium tracking-tight text-white">Autobus</span>
-			<span class="block text-xs text-neutral-400">Tutte le fermate</span>
+			<span class="block text-xl leading-tight font-medium tracking-tight text-white">Autobus</span>
+			<span class="mt-0.5 block text-sm text-neutral-400">Tutte le fermate</span>
 		</span>
-		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
+		<ChevronRight
+			class="size-4 shrink-0 text-neutral-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-neutral-300"
+		/>
 	</a>
 	<a
 		href={resolve('/treni')}
-		class="flex items-center gap-3 border-b border-white/15 py-3.5 no-underline hover:bg-white/5"
+		class="group flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
 	>
 		<span class="grid w-12 shrink-0 place-items-center text-amber-400">
-			<TrainFront class="size-5" />
+			<TrainFront class="size-6" />
 		</span>
 		<span class="min-w-0 grow">
-			<span class="block text-lg leading-tight font-medium tracking-tight text-white">Treni</span>
-			<span class="block text-xs text-neutral-400">Tutte le stazioni</span>
+			<span class="block text-xl leading-tight font-medium tracking-tight text-white">Treni</span>
+			<span class="mt-0.5 block text-sm text-neutral-400">Tutte le stazioni</span>
 		</span>
-		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
+		<ChevronRight
+			class="size-4 shrink-0 text-neutral-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-neutral-300"
+		/>
 	</a>
 	<a
 		href={resolve('/mappa')}
-		class="flex items-center gap-3 border-b border-white/15 py-3.5 no-underline hover:bg-white/5"
+		class="group flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
 	>
 		<span class="grid w-12 shrink-0 place-items-center text-sky-400">
-			<MapPin class="size-5" />
+			<MapPin class="size-6" />
 		</span>
 		<span class="min-w-0 grow">
-			<span class="block text-lg leading-tight font-medium tracking-tight text-white">Mappa</span>
-			<span class="block text-xs text-neutral-400">Fermate e stazioni intorno a te</span>
+			<span class="block text-xl leading-tight font-medium tracking-tight text-white">Mappa</span>
+			<span class="mt-0.5 block text-sm text-neutral-400">Fermate e stazioni intorno a te</span>
 		</span>
-		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
+		<ChevronRight
+			class="size-4 shrink-0 text-neutral-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-neutral-300"
+		/>
 	</a>
 </nav>
-<FooterNavigation className="mt-4" isBus={false} />
+<FooterNavigation className="mt-4 text-base!" isBus={false} />
 
 <dialog
 	onclose={() => (modal = null)}
@@ -752,7 +760,7 @@
 	onclose={() => (modal = null)}
 	bind:this={styleDialog}
 	aria-labelledby="style-title"
-	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
+	class="dialog-pop m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
 >
 	{#if modal === 'style'}
 		{@render dialogHeader('style-title', 'Icona e colore', () => styleDialog.close())}
@@ -788,7 +796,7 @@
 					onclick={() => setColor(name)}
 				>
 					<span
-						class="grid size-8 place-items-center rounded-full text-black"
+						class="grid size-8 place-items-center rounded-full text-black transition-transform duration-150 hover:scale-110 active:scale-95"
 						style:background-color={color}
 					>
 						{#if accent(selected.id) === color}<Check class="size-5" />{/if}
@@ -819,7 +827,7 @@
 	onclose={() => (modal = null)}
 	bind:this={renameDialog}
 	aria-labelledby="rename-title"
-	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
+	class="dialog-pop m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
 >
 	{#if modal === 'rename'}
 		{@render dialogHeader('rename-title', 'Rinomina fermata', () => renameDialog.close())}
@@ -851,7 +859,7 @@
 	onclose={() => (modal = null)}
 	bind:this={deleteDialog}
 	aria-labelledby="delete-title"
-	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
+	class="dialog-pop m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
 >
 	{#if modal === 'delete'}
 		{@render dialogHeader('delete-title', 'Rimuovi fermata', () => deleteDialog.close())}

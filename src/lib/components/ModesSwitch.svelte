@@ -7,7 +7,7 @@
 		stationSlug,
 	}: { isBus?: boolean; stopSlug?: string; stationSlug?: string } = $props();
 	const link =
-		'flex min-h-11 items-center justify-center gap-2 rounded-lg no-underline hover:text-white aria-[current=page]:bg-secondary aria-[current=page]:text-white aria-[current=page]:shadow-[0_1px_3px_#0005,inset_0_1px_#ffffff12]';
+		'flex min-h-11 items-center justify-center gap-2 rounded-lg no-underline transition-colors duration-150 hover:text-white aria-[current=page]:bg-secondary aria-[current=page]:text-white aria-[current=page]:shadow-[0_1px_3px_#0005,inset_0_1px_#ffffff12]';
 </script>
 
 <nav
