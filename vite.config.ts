@@ -6,6 +6,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	test: { include: ['src/**/*.test.ts'] },
+	optimizeDeps: { exclude: ['maplibre-gl'] },
 	build: {
 		cssTarget: 'safari15',
 	},

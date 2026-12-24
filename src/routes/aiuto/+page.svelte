@@ -37,7 +37,15 @@
 	<p>Puoi trovare il codice di una fermata sulle tabelle degli orari esposti alle fermate:</p>
 
 	<p>
-		<img src={stopInstructionsImage} alt="" class="mx-auto" />
+		<img
+			src={stopInstructionsImage}
+			width="814"
+			height="678"
+			loading="lazy"
+			decoding="async"
+			alt=""
+			class="mx-auto h-auto max-w-full"
+		/>
 	</p>
 
 	<FooterNavigation className="mt-10" />

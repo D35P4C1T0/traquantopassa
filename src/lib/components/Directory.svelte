@@ -45,6 +45,8 @@
 	let locating = $state(false);
 	let ask = $state(false);
 	let locationError = $state('');
+	const batch = 30;
+	let limit = $state(batch);
 
 	const places = $derived.by(() => {
 		const { places, rankings } = data;
@@ -53,11 +55,13 @@
 			return places.filter((p) => rankings[p.id]).sort((a, b) => rankings[b.id] - rankings[a.id]);
 		if (active === 'filter') {
 			const { query, line } = filters;
-			const re = new RegExp((bus ? '\\b' : '') + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+			const re = query
+				? new RegExp((bus ? '\\b' : '') + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+				: null;
 			return places.filter(
 				(p) =>
 					(!line || p.lines.some((l) => String(l.id) === line)) &&
-					(re.test(p.name) || (bus && (p.id.includes(query) || p.slug.includes(query)))),
+					(!re || re.test(p.name) || (bus && (p.id.includes(query) || p.slug.includes(query)))),
 			);
 		}
 		// Piazza Dante is the bus directory's default origin.
@@ -69,6 +73,22 @@
 					.map((x) => x.p)
 			: places;
 	});
+
+	$effect(() => {
+		void [active, filters.query, filters.line];
+		limit = batch;
+	});
+
+	function loadMore(node: HTMLElement) {
+		const observer = new IntersectionObserver(
+			([entry]) => {
+				if (entry.isIntersecting) limit += batch;
+			},
+			{ rootMargin: '400px' },
+		);
+		observer.observe(node);
+		return { destroy: () => observer.disconnect() };
+	}
 
 	onMount(async () => {
 		active = readTab(
@@ -198,9 +218,10 @@
 		</p>
 	{/if}
 	<div class="divide-y divide-white/15 border-y border-white/15">
-		{#each places as place (place.id)}
-			<div class="relative w-full">
+		{#each places.slice(0, limit) as place (place.id)}
+			<div class="lazy-row relative w-full">
 				<a
+					data-nav-title={place.name}
 					href={bus
 						? resolve('/[stop]', { stop: place.slug })
 						: resolve('/treni/[station]/[[departures]]', { station: place.slug })}
@@ -232,5 +253,12 @@
 			</div>
 		{/each}
 	</div>
+	{#if places.length > limit}
+		<div use:loadMore>
+			<Button variant="secondary" class="w-full" onclick={() => (limit += batch)}>
+				Mostra altri {places.length - limit}
+			</Button>
+		</div>
+	{/if}
 </main>
 <FooterNavigation className="my-8" isBus={bus} />

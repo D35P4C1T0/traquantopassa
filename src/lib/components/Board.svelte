@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { onMount, setContext } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { navigating } from '$app/state';
 	import {
 		ArrowDownLeft,
 		ArrowUpRight,
+		BusFront,
 		ChevronDown,
 		CircleAlert,
 		Flag,
+		TrainFront,
 		WifiOff,
 	} from '@lucide/svelte';
 	import { createBoardClock, timeAgo } from '#lib/clock.svelte.js';
@@ -16,6 +19,7 @@
 	import FavoriteButton from './FavoriteButton.svelte';
 	import FooterNavigation from './FooterNavigation.svelte';
 	import ModesSwitch from './ModesSwitch.svelte';
+	import Skeleton from './Skeleton.svelte';
 
 	type Details = StationDetails | StopGroupDetails;
 	let { initial, baseUrl }: { initial: Details; baseUrl: string } = $props();
@@ -27,6 +31,47 @@
 
 	const station = $derived('trains' in details ? details : null);
 	const stop = $derived('directions' in details ? details : null);
+	const switchingTab = $derived(
+		Boolean(
+			station &&
+			navigating.from?.route.id === '/treni/[station]/[[departures]]' &&
+			navigating.to?.route.id === '/treni/[station]/[[departures]]' &&
+			navigating.from.params?.station === navigating.to.params?.station,
+		),
+	);
+	let showListSkeleton = $state(false);
+	let listFading = $state(false);
+	let listReveal = $state(false);
+	let wasListSkeleton = false;
+	$effect(() => {
+		if (!switchingTab) {
+			showListSkeleton = false;
+			return;
+		}
+		const timer = setTimeout(() => (showListSkeleton = true), 120);
+		return () => clearTimeout(timer);
+	});
+	$effect(() => {
+		if (showListSkeleton) {
+			wasListSkeleton = true;
+			listFading = false;
+			listReveal = false;
+			return;
+		}
+		if (!wasListSkeleton) return;
+		wasListSkeleton = false;
+		listFading = true;
+		listReveal = true;
+		const fadeTimer = setTimeout(() => (listFading = false), 430);
+		const revealTimer = setTimeout(() => (listReveal = false), 650);
+		return () => {
+			clearTimeout(fadeTimer);
+			clearTimeout(revealTimer);
+		};
+	});
+	const activeDeparture = $derived(
+		switchingTab ? navigating.to?.params?.departures !== 'arrivi' : (station?.isDeparture ?? true),
+	);
 	const age = $derived(
 		Math.max(0, Math.floor((clock.now - details.lastUpdatedAt.getTime()) / 1000)),
 	);
@@ -66,8 +111,21 @@
 </svelte:head>
 
 <header>
+	<div
+		class="mb-0.5 flex items-center gap-1.5 text-xs font-medium tracking-wide {station
+			? 'text-amber-400/90'
+			: 'text-teal-300/90'}"
+	>
+		{#if station}
+			<TrainFront class="size-3.5 shrink-0" />Stazione ferroviaria
+		{:else}
+			<BusFront class="size-3.5 shrink-0" />Fermata autobus
+		{/if}
+	</div>
 	<div class="flex items-center justify-between gap-3">
-		<h1 class="page-title">{details.name}</h1>
+		<h1 class="page-title flex h-[2.5em] min-w-0 items-center">
+			<span class="line-clamp-2">{details.name}</span>
+		</h1>
 		<FavoriteButton
 			id={station ? station.id : stop!.code}
 			className="grid size-11 shrink-0 place-items-center text-neutral-400 hover:text-white"
@@ -103,7 +161,7 @@
 		<nav class="switch-tabs text-amber-400" aria-label="Orari dei treni">
 			<a
 				href={resolve('/treni/[station]/[[departures]]', { station: station.canonicalSlug })}
-				aria-current={station.isDeparture ? 'page' : undefined}
+				aria-current={activeDeparture ? 'page' : undefined}
 			>
 				<ArrowUpRight class="size-4" />Partenze
 			</a>
@@ -112,7 +170,7 @@
 					station: station.canonicalSlug,
 					departures: 'arrivi',
 				})}
-				aria-current={!station.isDeparture ? 'page' : undefined}
+				aria-current={!activeDeparture ? 'page' : undefined}
 			>
 				<ArrowDownLeft class="size-4" />Arrivi
 			</a>
@@ -123,8 +181,10 @@
 </header>
 
 {#if !expired}
-	<main>
-		{#if station}
+	<main class="relative" class:stop-reveal={listReveal}>
+		{#if showListSkeleton}
+			<Skeleton kind="train" />
+		{:else if station}
 			<BoardList rail={station.isDeparture ? 'departures' : 'arrivals'} items={station.trains} />
 		{:else if stop}
 			{#each stop.directions as direction, i (i)}
@@ -136,7 +196,24 @@
 				/>
 			{/each}
 		{/if}
+		{#if listFading}
+			<div aria-hidden="true" class="skeleton-out pointer-events-none absolute inset-x-0 top-0">
+				<Skeleton kind="train" exiting />
+			</div>
+		{/if}
 	</main>
+{:else}
+	<div aria-hidden="true" class="mt-2 divide-y divide-white/10 opacity-45 select-none">
+		{#each [0, 1, 2] as i (i)}
+			<div class="flex min-h-16 items-center gap-x-3 py-3">
+				<div class="size-10 shrink-0 rounded-md bg-white/10 motion-safe:animate-pulse"></div>
+				<div class="grow space-y-2">
+					<div class="h-5 w-40 rounded bg-white/10 motion-safe:animate-pulse"></div>
+					<div class="h-3.5 w-24 rounded bg-white/10 motion-safe:animate-pulse"></div>
+				</div>
+			</div>
+		{/each}
+	</div>
 {/if}
 
 <footer class="my-5 text-sm text-neutral-400">

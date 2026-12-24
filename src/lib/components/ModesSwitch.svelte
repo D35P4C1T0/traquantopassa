@@ -16,6 +16,7 @@
 >
 	<a
 		class={link}
+		data-nav-paired={stopSlug && stationSlug ? '1' : undefined}
 		href={stopSlug ? resolve('/[stop]', { stop: stopSlug }) : resolve('/autobus')}
 		aria-current={isBus ? 'page' : undefined}
 	>
@@ -23,6 +24,7 @@
 	</a>
 	<a
 		class={link}
+		data-nav-paired={stopSlug && stationSlug ? '1' : undefined}
 		href={stationSlug
 			? resolve('/treni/[station]/[[departures]]', { station: stationSlug })
 			: resolve('/treni')}

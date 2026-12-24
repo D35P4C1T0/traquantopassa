@@ -6,6 +6,12 @@
 	import type { Train, Trip } from '#lib/types.js';
 	import Button from './Button.svelte';
 
+	const trainIcons = Object.fromEntries(
+		Object.entries(
+			import.meta.glob<string>('#lib/assets/*.svg', { eager: true, import: 'default' }),
+		).map(([path, url]) => [path.split('/').pop()!.slice(0, -4), url]),
+	);
+
 	let {
 		items,
 		heading = '',
@@ -74,15 +80,26 @@
 			{/if}
 		</span>
 	</span>
-	<span
-		class="min-w-10 text-right text-xl whitespace-nowrap tabular-nums"
-		class:font-medium={trip.isEndOfRouteForUser}
-		class:font-semibold={!trip.isEndOfRouteForUser}
-		class:text-neutral-500={trip.isEndOfRouteForUser}
-		class:live-signal={trip.minutes === 0}
-		class:text-red-600={!trip.isEndOfRouteForUser && trip.minutes === 0}
-	>
-		{fmtMin(trip.minutes)}
+	<span class="min-w-12 shrink-0 text-right leading-tight whitespace-nowrap tabular-nums">
+		<span
+			class="block text-xl"
+			class:font-medium={trip.isEndOfRouteForUser}
+			class:font-semibold={!trip.isEndOfRouteForUser}
+			class:text-neutral-500={trip.isEndOfRouteForUser}
+			class:live-signal={trip.minutes === 0}
+			class:text-red-600={!trip.isEndOfRouteForUser && trip.minutes === 0}
+		>
+			{fmtMin(trip.minutes)}
+		</span>
+		{#if trip.expectedTime}
+			<span
+				class="block text-sm font-medium"
+				class:text-neutral-200={!trip.isEndOfRouteForUser}
+				class:text-neutral-500={trip.isEndOfRouteForUser}
+			>
+				{trip.expectedTime}
+			</span>
+		{/if}
 	</span>
 	<span
 		role="img"
@@ -157,12 +174,16 @@
 	<span class="min-w-0 grow wrap-anywhere">
 		<span class="block text-lg leading-tight font-semibold">{train.destination}</span>
 		<span class="flex flex-wrap items-center gap-x-2 text-sm text-neutral-300">
-			{#if train.icon}
-				<span class="size-5 shrink-0">
-					{#await import(`#lib/assets/${train.icon}.svg`) then { default: src }}
-						<img class="size-5" {src} alt={train.category} title={train.category} />
-					{/await}
-				</span>
+			{#if train.icon && trainIcons[train.icon]}
+				<img
+					class="size-5 shrink-0"
+					src={trainIcons[train.icon]}
+					width="20"
+					height="20"
+					decoding="async"
+					alt={train.category}
+					title={train.category}
+				/>
 			{:else}{train.category}{/if}
 			{train.number}
 			{#if train.isBlinking}
@@ -183,10 +204,12 @@
 			</span>
 		{/if}
 	</span>
-	<span class="w-12 shrink-0 text-center leading-tight wrap-anywhere">
+	<span class="min-w-12 shrink-0 text-center leading-tight whitespace-nowrap">
 		{#if train.platform}
 			<span class="block text-xs text-neutral-400">Binario</span>
-			<span class="text-xl font-semibold">{train.platform}</span>
+			<span class="font-semibold {train.platform.length > 3 ? 'text-base' : 'text-xl'}">
+				{train.platform}
+			</span>
 		{/if}
 	</span>
 {/snippet}
@@ -228,7 +251,7 @@
 	{/if}
 	{#each items.slice(0, limit) as item (item.id)}
 		{@const open = selected.has(item.id)}
-		<div class="border-b border-white/15">
+		<div class="lazy-row border-b border-white/15">
 			<Button
 				variant="plain"
 				class="flex min-h-16 w-full items-center gap-x-3 py-3 text-left hover:bg-white/5"

@@ -176,7 +176,15 @@ test('personal stops survive reload and sync across tabs', async ({ page, contex
 	await dialog.getByRole('button', { name: /Stazione Test/ }).click();
 	await expect(other.locator('main a')).toHaveCount(4);
 	await other.getByRole('button', { name: 'Modifica' }).click();
-	await other.getByRole('button', { name: 'Sposta su Stazione Test Bus' }).click();
+	const dragUp = other.getByRole('button', { name: 'Riordina Stazione Test Bus' });
+	const dragUpBox = (await dragUp.boundingBox())!;
+	const prevBox = (await other
+		.getByRole('button', { name: 'Riordina Mezzocorona Treno' })
+		.boundingBox())!;
+	await other.mouse.move(dragUpBox.x + dragUpBox.width / 2, dragUpBox.y + dragUpBox.height / 2);
+	await other.mouse.down();
+	await other.mouse.move(prevBox.x + prevBox.width / 2, prevBox.y + 4, { steps: 6 });
+	await other.mouse.up();
 	await other.getByRole('button', { name: 'Rimuovi Piazza Dante Bus' }).click();
 	await other.getByRole('dialog').getByRole('button', { name: 'Annulla' }).click();
 	await expect(links).toHaveCount(4);
@@ -287,26 +295,47 @@ test('editing keeps row heights and saves accents by stop across tabs and reorde
 	const train = other.locator('a[href="/treni/trentofs"] svg').first();
 	const original = await train.evaluate((el) => getComputedStyle(el).color);
 	await page.getByRole('button', { name: 'Modifica' }).click();
-	const color = page.getByRole('button', { name: 'Colore Piazza Dante Treno' });
+	await expect
+		.poll(() =>
+			rows
+				.first()
+				.locator('[data-jiggle]')
+				.first()
+				.evaluate((el) => el.style.transform),
+		)
+		.toMatch(/translate3d\(.*rotate\(/);
+	const styleBtn = page.getByRole('button', { name: 'Icona e colore Piazza Dante Treno' });
 	await expect(rows.first().locator('.lucide-train-front:visible')).toBeVisible();
-	await expect(color.locator('.lucide-pencil')).toBeVisible();
-	await color.click();
+	await expect(styleBtn.locator('.lucide-pencil')).toBeVisible();
+	await styleBtn.click();
+	await page.getByRole('button', { name: 'Casa' }).click();
 	await page.getByRole('button', { name: 'Viola' }).click();
-	await expect(train).toHaveCSS('color', 'rgb(196, 181, 253)');
-	await expect(color.locator('span')).toHaveCSS('background-color', 'rgb(196, 181, 253)');
+	await page.getByRole('button', { name: 'Fatto' }).click();
+	await expect(other.locator('a[href="/treni/trentofs"] .lucide-house')).toBeVisible();
+	await expect(other.locator('a[href="/treni/trentofs"] svg').first()).toHaveCSS(
+		'color',
+		'rgb(196, 181, 253)',
+	);
 	await expect(other.locator('a[href="/treni/mezzocorona"] svg').first()).toHaveCSS(
 		'color',
 		original,
 	);
-	await page.getByRole('button', { name: 'Sposta giù Piazza Dante Treno' }).click();
+	const handle = page.getByRole('button', { name: 'Riordina Piazza Dante Treno' });
+	await handle.focus();
+	await page.keyboard.press('ArrowDown');
 	await page.reload();
+	await expect(rows.nth(1).locator('a .lucide-house')).toBeVisible();
 	await expect(rows.nth(1).locator('a svg').first()).toHaveCSS('color', 'rgb(196, 181, 253)');
 	await page.getByRole('button', { name: 'Modifica' }).click();
-	await color.click();
+	await styleBtn.click();
 	await page.getByLabel('Colore personalizzato').fill('#ff3366');
-	await expect(train).toHaveCSS('color', 'rgb(255, 51, 102)');
-	await page.getByRole('button', { name: 'Ripristina colore' }).click();
-	await expect(train).toHaveCSS('color', original);
+	await expect(other.locator('a[href="/treni/trentofs"] svg').first()).toHaveCSS(
+		'color',
+		'rgb(255, 51, 102)',
+	);
+	await page.getByRole('button', { name: 'Ripristina' }).click();
+	await expect(other.locator('a[href="/treni/trentofs"] .lucide-train-front')).toBeVisible();
+	await expect(other.locator('a[href="/treni/trentofs"] svg').first()).toHaveCSS('color', original);
 	await page.getByRole('button', { name: 'Rinomina Piazza Dante Treno' }).click();
 	await page.getByLabel('Nuovo nome').fill('Casa');
 	await page.getByRole('button', { name: 'Salva' }).click();
@@ -335,18 +364,44 @@ test('offline notice and transport controls follow the current board', async ({
 	await context.setOffline(false);
 	await expect(page.getByRole('status')).toHaveCount(0);
 	expect(await board.boundingBox()).toEqual(position);
-	await page
-		.getByRole('navigation', { name: 'Mezzo di trasporto' })
-		.getByRole('link', { name: 'Autobus' })
-		.click();
+	const switcher = page.getByRole('navigation', { name: 'Mezzo di trasporto' });
+	const switcherBox = await switcher.boundingBox();
+	await switcher.getByRole('link', { name: 'Autobus' }).click();
 	await expect(page).toHaveURL('/stazione');
 	await expect(current).toHaveText(['Autobus']);
+	expect(await switcher.boundingBox()).toEqual(switcherBox);
+	await expect(page.getByRole('button', { name: /Povo/ })).toContainText(/\d{2}:\d{2}/);
 });
 
 test('picker loads more stops on scroll and searches beyond the first batch', async ({ page }) => {
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Aggiungi fermata' }).click();
 	const dialog = page.getByRole('dialog');
+	const busFilter = dialog.getByRole('button', { name: 'Autobus', exact: true });
+	const trainFilter = dialog.getByRole('button', { name: 'Treni', exact: true });
+	await expect(busFilter).toHaveAttribute('aria-pressed', 'false');
+	await expect(trainFilter).toHaveAttribute('aria-pressed', 'false');
+	await trainFilter.click();
+	await expect(trainFilter).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.getByRole('button', { name: /Bolzano/ })).toBeVisible();
+	await expect(dialog.getByRole('button', { name: /Stazione Test/ })).toHaveCount(0);
+	await trainFilter.click();
+	await expect(trainFilter).toHaveAttribute('aria-pressed', 'false');
+	await busFilter.click();
+	await expect(busFilter).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.getByRole('button', { name: /Stazione Test/ })).toBeVisible();
+	await expect(dialog.getByRole('button', { name: /Bolzano/ })).toHaveCount(0);
+	await busFilter.click();
+	await expect(busFilter).toHaveAttribute('aria-pressed', 'false');
+	const invert = dialog.getByRole('button', { name: 'Inverti ordine' });
+	await invert.click();
+	await expect(invert).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.getByRole('button', { name: /Verona Porta Nuova/ })).toBeVisible();
+	await invert.click();
+	const hideAddedBtn = dialog.getByRole('button', { name: 'Nuove', exact: true });
+	await hideAddedBtn.click();
+	await expect(dialog.getByRole('button', { name: /Piazza Dante/ })).toHaveCount(0);
+	await hideAddedBtn.click();
 	const more = dialog.getByRole('button', { name: 'Mostra altre fermate' });
 	await expect(more).toBeAttached();
 	const last = dialog.getByRole('button', { name: /Verona Porta Nuova/ });
@@ -356,4 +411,46 @@ test('picker loads more stops on scroll and searches beyond the first batch', as
 	await dialog.getByRole('searchbox').clear();
 	await more.scrollIntoViewIfNeeded();
 	await expect(last).toBeAttached();
+});
+
+test('slow route navigation shows real headers immediately and list-only skeletons', async ({
+	page,
+}) => {
+	for (const width of [320, 390, 600]) {
+		await page.setViewportSize({ width, height: 844 });
+		await page.goto('/');
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		await page.route('**/stazione/__data.json*', async (route) => {
+			await gate;
+			await route.continue();
+		});
+		await page.locator('a[href="/stazione"]').click();
+		const skeleton = page.locator('main [aria-busy="true"]');
+		await expect(skeleton).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Stazione FS' })).toBeVisible();
+		const skeletonHeader = (await page.locator('header').boundingBox())!;
+		release();
+		await expect(skeleton).toHaveCount(0);
+		await page.unroute('**/stazione/__data.json*');
+		const realHeader = (await page.locator('header').boundingBox())!;
+		expect(Math.abs(skeletonHeader.y - realHeader.y)).toBeLessThanOrEqual(1);
+		expect(Math.abs(skeletonHeader.height - realHeader.height)).toBeLessThanOrEqual(1);
+	}
+
+	await page.goto('/treni/trentofs');
+	let releaseArrivals!: () => void;
+	const arrivalsGate = new Promise<void>((resolve) => (releaseArrivals = resolve));
+	await page.route('**/treni/trentofs/arrivi/__data.json*', async (route) => {
+		await arrivalsGate;
+		await route.continue();
+	});
+	await page.getByRole('link', { name: 'Arrivi', exact: true }).click();
+	const listSkeleton = page.locator('main [aria-busy="true"]');
+	await expect(listSkeleton).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Trento FS' })).toBeVisible();
+	await expect(page.locator('footer')).toBeVisible();
+	releaseArrivals();
+	await expect(listSkeleton).toHaveCount(0);
+	await expect(page.locator('main')).toContainText('In arrivo');
 });

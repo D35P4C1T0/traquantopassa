@@ -1,15 +1,24 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { getContext, onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
 		ArrowDown,
 		ArrowUp,
+		Briefcase,
 		BusFront,
 		Check,
+		ChevronDown,
 		ChevronRight,
+		Dumbbell,
+		GraduationCap,
+		GripVertical,
+		Heart,
+		House,
+		MapPin,
 		Pencil,
 		Plus,
 		Search,
+		Star,
 		TrainFront,
 		Trash2,
 		X,
@@ -17,12 +26,27 @@
 	import Button from '#lib/components/Button.svelte';
 	import FooterNavigation from '#lib/components/FooterNavigation.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import { readIds, readRaw, writeStored } from '#lib/storage.svelte.js';
+	import { distance, getCurrentPosition } from '#lib/location-helpers.js';
+	import { readIds, readRaw, readTab, writeStored, type Favorites } from '#lib/storage.svelte.js';
+	import type { Coordinates } from '#lib/types.js';
 
 	const key = 'tqp_home_stops';
 	const colorKey = 'tqp_home_color_';
+	const iconKey = 'tqp_home_icon_';
 	const nameKey = 'tqp_home_name_';
 	const defaults = ['train:trentofs', 'bus:20125', 'train:mezzocorona'];
+	const icons = {
+		train: { label: 'Treno', component: TrainFront },
+		bus: { label: 'Bus', component: BusFront },
+		home: { label: 'Casa', component: House },
+		work: { label: 'Lavoro', component: Briefcase },
+		uni: { label: 'Università', component: GraduationCap },
+		gym: { label: 'Palestra', component: Dumbbell },
+		heart: { label: 'Preferito', component: Heart },
+		pin: { label: 'Luogo', component: MapPin },
+	} as const;
+	type IconId = keyof typeof icons;
+	const iconIds = Object.keys(icons) as IconId[];
 	const palette: Record<string, string> = {
 		Ambra: 'var(--color-amber-400)',
 		Turchese: 'var(--color-teal-300)',
@@ -35,54 +59,145 @@
 	};
 	const hexColor = /^#[0-9a-f]{6}$/i;
 	const batch = 24;
+	const collator = new Intl.Collator('it', { numeric: true });
+	const defaultOrigin: Coordinates = { latitude: 46.071756, longitude: 11.119511 };
 	const rowNameClass =
 		'min-w-0 text-xl leading-tight font-medium tracking-tight wrap-anywhere max-xs:text-lg max-[370px]:text-base';
 
+	const favorites = getContext<Favorites>('favorites');
 	let { data } = $props();
 	let ids = $state(defaults);
 	let colors = $state<Record<string, string>>({});
+	let stopIcons = $state<Record<string, IconId | ''>>({});
 	let names = $state<Record<string, string>>({});
 	let editing = $state(false);
-	let picking = $state(false);
+	let modal = $state<'picker' | 'style' | 'rename' | 'delete' | null>(null);
 	let query = $state('');
+	let modeFilter = $state<'bus' | 'train' | null>(null);
+	let sortBy = $state<'name' | 'distance' | 'code'>('name');
+	let sortDir = $state<'asc' | 'desc'>('asc');
+	let onlyFavorites = $state(false);
+	let hideAdded = $state(false);
+	let userPos = $state<Coordinates | null>(null);
 	let limit = $state(batch);
+	let vv = $state<{ height: number; top: number } | null>(null);
 	let selected = $state({ id: '', label: '', defaultName: '' });
 	let draftName = $state('');
 	let picker: HTMLDialogElement;
-	let colorPicker: HTMLDialogElement;
+	let styleDialog: HTMLDialogElement;
 	let renameDialog: HTMLDialogElement;
 	let deleteDialog: HTMLDialogElement;
-	let results: HTMLDivElement;
+	let results = $state<HTMLDivElement>();
+	let listEl: HTMLUListElement;
+	let dragging = $state<{ id: string; offsetY: number } | null>(null);
+
+	function grad(i: number) {
+		const h = Math.sin(i * 127.1) * 43758.5453123;
+		return (h - Math.floor(h)) * 2 - 1;
+	}
+	function perlin1D(x: number) {
+		const i = Math.floor(x);
+		const f = x - i;
+		const u = f * f * f * (f * (f * 6 - 15) + 10);
+		return grad(i) * f * (1 - u) + grad(i + 1) * (f - 1) * u;
+	}
+
+	$effect(() => {
+		if (!editing || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		let frame = 0;
+		const start = performance.now();
+		const step = (now: number) => {
+			const t = (now - start) / 1000;
+			const amp = Math.max(0, Math.min(1, (t - 0.06) / 0.25));
+			const rows = listEl?.querySelectorAll<HTMLElement>('[data-jiggle-row]') ?? [];
+			rows.forEach((row, i) => {
+				const parts = row.querySelectorAll<HTMLElement>('[data-jiggle]');
+				if (dragging?.id === row.dataset.jiggleRow || !amp) {
+					parts.forEach((el) => (el.style.transform = ''));
+					return;
+				}
+				const seed = (i + 1) * 19.37;
+				const x = perlin1D(t * 2.4 + seed) * 2.8 * amp;
+				const y = perlin1D(t * 2.7 + seed + 31.7) * 2.8 * amp;
+				const r = perlin1D(t * 3.1 + seed + 67.3) * 0.6 * amp;
+				const tf = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${r.toFixed(2)}deg)`;
+				parts.forEach((el) => (el.style.transform = tf));
+			});
+			frame = requestAnimationFrame(step);
+		};
+		frame = requestAnimationFrame(step);
+		return () => {
+			cancelAnimationFrame(frame);
+			listEl
+				?.querySelectorAll<HTMLElement>('[data-jiggle]')
+				.forEach((el) => (el.style.transform = ''));
+		};
+	});
+
+	$effect(() => {
+		if (modal !== 'picker' || !window.visualViewport) return;
+		const vp = window.visualViewport;
+		const sync = () => {
+			vv = window.innerHeight - vp.height > 100 ? { height: vp.height, top: vp.offsetTop } : null;
+		};
+		sync();
+		vp.addEventListener('resize', sync);
+		vp.addEventListener('scroll', sync);
+		return () => {
+			vp.removeEventListener('resize', sync);
+			vp.removeEventListener('scroll', sync);
+			vv = null;
+		};
+	});
 
 	const catalog = $derived([
-		...data.stations.map(({ name, slug }) => ({
+		...data.stations.map(({ id: favId, name, slug, lat, lng }) => ({
 			id: 'train:' + slug,
+			favId,
 			train: true,
 			slug,
+			sortCode: slug,
+			coords: { latitude: lat, longitude: lng },
 			name: slug === 'trentofs' ? 'Piazza Dante' : name,
+			boardName: name,
 			detail: slug === 'trentofs' ? 'Trento FS' : name,
 		})),
-		...data.buses.map(({ name, code, slug }) => ({
+		...data.buses.map(({ name, code, slug, lat, lng }) => ({
 			id: 'bus:' + code,
+			favId: code,
 			train: false,
 			slug,
+			sortCode: code,
+			coords: { latitude: lat, longitude: lng },
 			name: code === '20125' ? 'Piazza Dante' : name,
+			boardName: name,
 			detail: code === '20125' ? `${name} · ${code}` : code,
 		})),
 	]);
 	const byId = $derived(new Map(catalog.map((s) => [s.id, s])));
-	const sorted = $derived.by(() => {
-		const { compare } = new Intl.Collator('it');
-		return [...catalog].sort((a, b) => compare(a.name, b.name));
-	});
 	const search = $derived(query.trim().toLowerCase());
-	const matches = $derived(
-		search
-			? sorted.filter((s) =>
-					[s.name, s.detail, s.slug].some((t) => t.toLowerCase().includes(search)),
-				)
-			: sorted,
-	);
+	const matches = $derived.by(() => {
+		if (modal !== 'picker') return [];
+		const list = catalog.filter(
+			(s) =>
+				(modeFilter === null || (modeFilter === 'train' ? s.train : !s.train)) &&
+				(!onlyFavorites || favorites.value.includes(s.favId)) &&
+				(!hideAdded || !ids.includes(s.id)) &&
+				(!search || [s.name, s.detail, s.slug].some((t) => t.toLowerCase().includes(search))),
+		);
+		const dir = sortDir === 'asc' ? 1 : -1;
+		if (sortBy === 'distance') {
+			const origin = userPos ?? defaultOrigin;
+			return list
+				.map((s) => ({ s, d: distance(origin, s.coords) }))
+				.sort((a, b) => (a.d - b.d) * dir)
+				.map((x) => x.s);
+		}
+		if (sortBy === 'code') {
+			return [...list].sort((a, b) => collator.compare(a.sortCode, b.sortCode) * dir);
+		}
+		return [...list].sort((a, b) => collator.compare(a.name, b.name) * dir);
+	});
 
 	const accent = (id: string) => {
 		const c = colors[id];
@@ -99,9 +214,14 @@
 		const c = accent(id);
 		return c.startsWith('#') ? c : c.includes('amber') ? '#ffb900' : '#46ecd5';
 	};
+	const iconIdFor = (id: string): IconId =>
+		stopIcons[id] || (id.startsWith('train:') ? 'train' : 'bus');
 	function restoreColor(id: string) {
 		const raw = readRaw(colorKey + id) ?? '';
 		colors[id] = raw in palette || hexColor.test(raw) ? raw : '';
+	}
+	function restoreIcon(id: string) {
+		stopIcons[id] = readTab(iconKey + id, [...iconIds, ''] as const, '');
 	}
 	function restoreName(id: string) {
 		names[id] = (readRaw(nameKey + id) ?? '').trim().slice(0, 60);
@@ -110,6 +230,7 @@
 		ids = readIds(key, defaults);
 		for (const id of ids) {
 			restoreColor(id);
+			restoreIcon(id);
 			restoreName(id);
 		}
 	}
@@ -124,10 +245,56 @@
 		next.splice(index + offset, 0, ...next.splice(index, 1));
 		save(next);
 	}
-	function setColor(color: string, close = true) {
+	function startDrag(event: PointerEvent, id: string) {
+		if (event.pointerType === 'mouse' && event.button !== 0) return;
+		event.preventDefault();
+		const target = event.currentTarget as HTMLElement;
+		target.setPointerCapture(event.pointerId);
+		let startY = event.clientY;
+		dragging = { id, offsetY: 0 };
+
+		function onMove(e: PointerEvent) {
+			if (!dragging) return;
+			const idx = ids.indexOf(id);
+			const rows = [...listEl.children];
+			if (idx > 0) {
+				const prev = rows[idx - 1].getBoundingClientRect();
+				if (e.clientY < prev.top + prev.height / 2) {
+					move(idx, -1);
+					startY -= prev.height;
+				}
+			}
+			if (idx < ids.length - 1) {
+				const next = rows[idx + 1].getBoundingClientRect();
+				if (e.clientY > next.top + next.height / 2) {
+					move(idx, 1);
+					startY += next.height;
+				}
+			}
+			dragging.offsetY = e.clientY - startY;
+		}
+		function onEnd() {
+			dragging = null;
+			target.removeEventListener('pointermove', onMove);
+			target.removeEventListener('pointerup', onEnd);
+			target.removeEventListener('pointercancel', onEnd);
+		}
+		target.addEventListener('pointermove', onMove);
+		target.addEventListener('pointerup', onEnd);
+		target.addEventListener('pointercancel', onEnd);
+	}
+	function setColor(color: string) {
 		colors[selected.id] = color;
 		writeStored(colorKey + selected.id, color);
-		if (close) colorPicker.close();
+	}
+	function setIcon(icon: IconId | '') {
+		stopIcons[selected.id] = icon;
+		writeStored(iconKey + selected.id, icon);
+	}
+	function resetStyle() {
+		setColor('');
+		setIcon('');
+		styleDialog.close();
 	}
 	function setName(value: string) {
 		const trimmed = value.trim().slice(0, 60);
@@ -135,16 +302,45 @@
 		writeStored(nameKey + selected.id, trimmed);
 		renameDialog.close();
 	}
-	async function openRename(id: string, defaultName: string, mode: string) {
-		selected = { id, label: `${defaultName} · ${mode}`, defaultName };
-		draftName = names[id] || defaultName;
+	async function openModal(
+		kind: 'style' | 'rename' | 'delete',
+		id: string,
+		label: string,
+		defaultName: string,
+	) {
+		selected = { id, label, defaultName };
+		if (kind === 'rename') draftName = names[id] || defaultName;
+		modal = kind;
 		await tick();
-		renameDialog.showModal();
-		renameDialog.querySelector('input')?.select();
+		const target = kind === 'style' ? styleDialog : kind === 'rename' ? renameDialog : deleteDialog;
+		target.showModal();
+		if (kind === 'rename') target.querySelector('input')?.select();
+	}
+	function resetScroll() {
+		limit = batch;
+		if (results) results.scrollTop = 0;
+	}
+	function toggleMode(mode: 'bus' | 'train') {
+		modeFilter = modeFilter === mode ? null : mode;
+		resetScroll();
+	}
+	function selectSort(next: 'name' | 'distance' | 'code') {
+		sortBy = next;
+		resetScroll();
+		if (next === 'distance' && !userPos) {
+			getCurrentPosition()
+				.then((p) => (userPos = p.coords))
+				.catch(() => {});
+		}
 	}
 	async function openPicker() {
-		picking = true;
+		modal = 'picker';
 		query = '';
+		modeFilter = null;
+		sortBy = 'name';
+		sortDir = 'asc';
+		onlyFavorites = false;
+		hideAdded = false;
 		limit = batch;
 		await tick();
 		picker.showModal();
@@ -175,13 +371,16 @@
 	onstorage={(e) => {
 		if (e.key === key || e.key === null) restore();
 		else if (e.key.startsWith(colorKey)) restoreColor(e.key.slice(colorKey.length));
+		else if (e.key.startsWith(iconKey)) restoreIcon(e.key.slice(iconKey.length));
 		else if (e.key.startsWith(nameKey)) restoreName(e.key.slice(nameKey.length));
 	}}
 />
 <svelte:head><title>Le mie fermate · Tra quanto passa</title></svelte:head>
 
 <header>
-	<h1 class="page-title">Tra quanto passa<span class="text-amber-400">?</span></h1>
+	<h1 class="page-title text-[clamp(2rem,9.5vw,3rem)]!">
+		Tra quanto passa<span class="text-amber-400">?</span>
+	</h1>
 </header>
 
 <main class="mt-3">
@@ -197,7 +396,7 @@
 			</Button>
 		{/if}
 	</div>
-	<ul>
+	<ul bind:this={listEl} class="overflow-x-clip">
 		{#each ids as id, index (id)}
 			{@const stop = byId.get(id)}
 			{@const train = id.startsWith('train:')}
@@ -205,20 +404,32 @@
 				stop?.name ?? (id === 'bus:20125' ? 'Piazza Dante' : 'Fermata ' + id.slice(4))}
 			{@const name = names[id] || defaultName}
 			{@const mode = train ? 'Treno' : 'Bus'}
+			{@const Icon = icons[iconIdFor(id)].component}
 			{#snippet transport()}
 				<span
 					class="flex w-12 shrink-0 flex-col items-center gap-1 text-[0.6875rem] font-semibold tracking-wider uppercase"
 					style:color={accent(id)}
 				>
-					{#if train}<TrainFront class="size-5" />{:else}<BusFront class="size-5" />{/if}
+					<Icon class="size-5" />
 					{mode}
 				</span>
 			{/snippet}
-			<li class="relative border-b border-white/15">
+			<li
+				class="relative border-b border-white/15"
+				class:z-10={dragging?.id === id}
+				class:rounded-lg={dragging?.id === id}
+				class:bg-neutral-800={dragging?.id === id}
+				class:shadow-lg={dragging?.id === id}
+				style:transform={dragging?.id === id ? `translateY(${dragging.offsetY}px)` : undefined}
+			>
 				<div class:invisible={editing} inert={editing}>
 					{#if stop || id === 'bus:20125'}
 						<a
 							class="flex items-center gap-3 py-4 no-underline hover:bg-white/5 focus-visible:outline-offset-[-3px]"
+							data-nav-title={stop?.boardName ?? name}
+							data-nav-paired={stop?.slug === 'trentofs' || stop?.slug === 'stazione'
+								? '1'
+								: undefined}
 							href={stop?.train
 								? resolve('/treni/[station]/[[departures]]', { station: stop.slug })
 								: resolve('/[stop]', { stop: stop?.slug ?? 'stazione' })}
@@ -235,17 +446,35 @@
 					{/if}
 				</div>
 				{#if editing}
-					<div class="absolute inset-0 flex items-center">
-						{@render transport()}
+					<div data-jiggle-row={id} class="absolute inset-0 flex items-center">
 						<Button
 							variant="plain"
-							class="ml-3 flex min-h-11 min-w-0 grow items-center gap-1.5 rounded-lg pr-2 text-left hover:bg-white/5"
+							class="relative flex min-h-11 w-12 shrink-0 items-center justify-center rounded-lg hover:bg-white/5"
+							aria-label="Icona e colore {name} {mode}"
+							aria-haspopup="dialog"
+							onclick={() => openModal('style', id, `${name} · ${mode}`, defaultName)}
+						>
+							<span
+								data-jiggle
+								class="relative flex items-center justify-center will-change-transform"
+							>
+								{@render transport()}
+								<Pencil
+									class="pointer-events-none absolute -top-0.5 right-0.5 size-3 text-neutral-300"
+								/>
+							</span>
+						</Button>
+						<Button
+							variant="plain"
+							class="ml-3 flex min-h-11 min-w-0 grow items-center rounded-lg pr-2 text-left hover:bg-white/5"
 							aria-label="Rinomina {name} {mode}"
 							aria-haspopup="dialog"
-							onclick={() => openRename(id, defaultName, mode)}
+							onclick={() => openModal('rename', id, `${defaultName} · ${mode}`, defaultName)}
 						>
-							<span class="line-clamp-2 {rowNameClass}" title={name}>{name}</span>
-							<Pencil class="size-3.5 shrink-0 text-neutral-300" />
+							<span data-jiggle class="flex min-w-0 items-center gap-1.5 will-change-transform">
+								<span class="line-clamp-2 {rowNameClass}" title={name}>{name}</span>
+								<Pencil class="size-3.5 shrink-0 text-neutral-300" />
+							</span>
 						</Button>
 						<div
 							class="flex shrink-0 items-center max-xs:[&>button]:w-10 max-[370px]:[&>button]:w-9"
@@ -253,34 +482,24 @@
 							<Button
 								variant="ghost"
 								size="icon"
-								class="gap-1!"
-								aria-label="Colore {name} {mode}"
-								aria-haspopup="dialog"
-								onclick={() => {
-									selected = { id, label: `${name} · ${mode}`, defaultName };
-									colorPicker.showModal();
+								class="cursor-grab touch-none text-neutral-400 active:cursor-grabbing"
+								aria-label="Riordina {name} {mode}"
+								aria-roledescription="maniglia di riordino"
+								disabled={ids.length < 2}
+								onpointerdown={(e) => startDrag(e, id)}
+								onkeydown={(e) => {
+									if (e.key === 'ArrowUp' && index > 0) {
+										e.preventDefault();
+										move(index, -1);
+									} else if (e.key === 'ArrowDown' && index < ids.length - 1) {
+										e.preventDefault();
+										move(index, 1);
+									}
 								}}
 							>
-								<span class="size-3.5 rounded-[5px]" style:background-color={accent(id)}></span>
-								<Pencil class="size-3.5 text-neutral-300" />
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label="Sposta su {name} {mode}"
-								disabled={index === 0}
-								onclick={() => move(index, -1)}
-							>
-								<ArrowUp class="size-5" />
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label="Sposta giù {name} {mode}"
-								disabled={index === ids.length - 1}
-								onclick={() => move(index, 1)}
-							>
-								<ArrowDown class="size-5" />
+								<span data-jiggle class="inline-flex will-change-transform">
+									<GripVertical class="size-5" />
+								</span>
 							</Button>
 							<Button
 								variant="ghost"
@@ -288,12 +507,11 @@
 								class="text-rose-300"
 								aria-label="Rimuovi {name} {mode}"
 								aria-haspopup="dialog"
-								onclick={() => {
-									selected = { id, label: `${name} · ${mode}`, defaultName };
-									deleteDialog.showModal();
-								}}
+								onclick={() => openModal('delete', id, `${name} · ${mode}`, defaultName)}
 							>
-								<Trash2 class="size-5" />
+								<span data-jiggle class="inline-flex will-change-transform">
+									<Trash2 class="size-5" />
+								</span>
 							</Button>
 						</div>
 					</div>
@@ -312,157 +530,347 @@
 	</Button>
 	{#if data.stale}<Notice title="Elenco autobus non aggiornato">Riprova tra poco.</Notice>{/if}
 </main>
-<FooterNavigation className="mt-8" isBus={false} />
+<nav aria-label="Esplora orari" class="mt-6">
+	<h2 class="border-b border-neutral-600 pb-2 text-sm font-medium text-neutral-400">
+		Tutti gli orari
+	</h2>
+	<a
+		href={resolve('/autobus')}
+		class="flex items-center gap-3 border-b border-white/15 py-3.5 no-underline hover:bg-white/5"
+	>
+		<span class="grid w-12 shrink-0 place-items-center text-teal-300">
+			<BusFront class="size-5" />
+		</span>
+		<span class="min-w-0 grow">
+			<span class="block text-lg leading-tight font-medium tracking-tight text-white">Autobus</span>
+			<span class="block text-xs text-neutral-400">Tutte le fermate</span>
+		</span>
+		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
+	</a>
+	<a
+		href={resolve('/treni')}
+		class="flex items-center gap-3 border-b border-white/15 py-3.5 no-underline hover:bg-white/5"
+	>
+		<span class="grid w-12 shrink-0 place-items-center text-amber-400">
+			<TrainFront class="size-5" />
+		</span>
+		<span class="min-w-0 grow">
+			<span class="block text-lg leading-tight font-medium tracking-tight text-white">Treni</span>
+			<span class="block text-xs text-neutral-400">Tutte le stazioni</span>
+		</span>
+		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
+	</a>
+	<a
+		href={resolve('/mappa')}
+		class="flex items-center gap-3 border-b border-white/15 py-3.5 no-underline hover:bg-white/5"
+	>
+		<span class="grid w-12 shrink-0 place-items-center text-sky-400">
+			<MapPin class="size-5" />
+		</span>
+		<span class="min-w-0 grow">
+			<span class="block text-lg leading-tight font-medium tracking-tight text-white">Mappa</span>
+			<span class="block text-xs text-neutral-400">Fermate e stazioni intorno a te</span>
+		</span>
+		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
+	</a>
+</nav>
+<FooterNavigation className="mt-4" isBus={false} />
 
 <dialog
-	onclose={() => (picking = false)}
+	onclose={() => (modal = null)}
 	bind:this={picker}
 	aria-labelledby="picker-title"
+	style:margin-top={vv ? `${vv.top + 12}px` : undefined}
+	style:margin-bottom={vv ? 'auto' : undefined}
+	style:max-height={vv ? `${vv.height - 24}px` : undefined}
 	class="m-auto w-[calc(100%-1.5rem)] max-w-lg rounded-lg border border-neutral-700 bg-neutral-900 text-white backdrop:bg-black/65"
 >
-	<div class="flex h-[min(85dvh,40rem)] flex-col p-4">
-		{@render dialogHeader('picker-title', 'Aggiungi fermata', () => picker.close(), 'mb-3')}
-		<label class="relative">
-			<Search class="absolute top-3 left-3 size-5 text-muted-foreground" />
-			<input
-				type="search"
-				class="field rounded-md! pl-10! focus-visible:border-amber-400! focus-visible:ring-0!"
-				aria-label="Cerca per nome o codice"
-				placeholder="Nome o codice"
-				bind:value={query}
-				oninput={() => {
-					limit = batch;
-					results.scrollTop = 0;
-				}}
-			/>
-		</label>
+	{#if modal === 'picker'}
 		<div
-			bind:this={results}
-			class="mt-3 [scrollbar-gutter:stable] overflow-y-auto overscroll-contain"
+			class="flex h-[min(85dvh,40rem)] flex-col p-4"
+			style:height={vv ? `${Math.max(200, Math.min(vv.height - 26, 640))}px` : undefined}
 		>
-			{#each picking ? matches.slice(0, limit) : [] as stop (stop.id)}
-				{@const added = ids.includes(stop.id)}
-				<Button
-					variant="plain"
-					class="flex w-full items-center gap-3 border-b border-white/10 py-3 text-left hover:bg-white/5"
-					disabled={added}
+			{@render dialogHeader('picker-title', 'Aggiungi fermata', () => picker.close(), 'mb-3')}
+			<label class="relative shrink-0">
+				<Search class="absolute top-3 left-3 size-5 text-muted-foreground" />
+				<input
+					type="search"
+					class="field rounded-md! pl-10! focus-visible:border-amber-400! focus-visible:ring-0!"
+					aria-label="Cerca per nome o codice"
+					placeholder="Nome o codice"
+					bind:value={query}
+					oninput={() => {
+						limit = batch;
+						if (results) results.scrollTop = 0;
+					}}
+				/>
+			</label>
+			<div
+				role="group"
+				aria-label="Filtra per mezzo di trasporto"
+				class="mt-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-black/30 p-1 text-sm font-medium ring-1 ring-white/10"
+			>
+				<button
+					type="button"
+					aria-pressed={modeFilter === 'bus'}
+					class="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring {modeFilter ===
+					'bus'
+						? 'bg-teal-300/15 text-teal-300 ring-1 ring-teal-300/60'
+						: 'text-neutral-400 hover:bg-white/5 hover:text-white'}"
+					onclick={() => toggleMode('bus')}
+				>
+					<BusFront class="size-4.5 text-teal-300" />Autobus
+				</button>
+				<button
+					type="button"
+					aria-pressed={modeFilter === 'train'}
+					class="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring {modeFilter ===
+					'train'
+						? 'bg-amber-400/15 text-amber-400 ring-1 ring-amber-400/60'
+						: 'text-neutral-400 hover:bg-white/5 hover:text-white'}"
+					onclick={() => toggleMode('train')}
+				>
+					<TrainFront class="size-4.5 text-amber-400" />Treni
+				</button>
+			</div>
+			<div class="mt-2 flex shrink-0 flex-wrap items-center gap-1.5 text-xs font-medium">
+				<div class="relative">
+					<select
+						aria-label="Ordina per"
+						value={sortBy}
+						onchange={(e) => selectSort(e.currentTarget.value as 'name' | 'distance' | 'code')}
+						class="h-8 cursor-pointer appearance-none rounded-lg border border-white/10 bg-black/30 pr-7 pl-2.5 text-xs font-medium text-neutral-200 outline-none focus-visible:border-amber-400"
+					>
+						<option value="name">Nome</option>
+						<option value="distance">Distanza</option>
+						<option value="code">Codice</option>
+					</select>
+					<ChevronDown class="pointer-events-none absolute top-2 right-2 size-4 text-neutral-400" />
+				</div>
+				<button
+					type="button"
+					aria-label="Inverti ordine"
+					aria-pressed={sortDir === 'desc'}
+					class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 transition-colors focus-visible:ring-2 focus-visible:ring-ring {sortDir ===
+					'desc'
+						? 'border-amber-400/50 bg-amber-400/15 text-amber-400'
+						: 'border-white/10 bg-black/30 text-neutral-300 hover:bg-white/5 hover:text-white'}"
 					onclick={() => {
-						restoreColor(stop.id);
-						restoreName(stop.id);
-						save([...ids, stop.id]);
-						picker.close();
+						sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+						resetScroll();
 					}}
 				>
-					{#if stop.train}<TrainFront class="size-5 shrink-0 text-amber-400" />{:else}<BusFront
-							class="size-5 shrink-0 text-teal-300"
-						/>{/if}
-					<span class="grow">
-						{stop.name}<span class="block text-sm text-muted-foreground">
-							{stop.train ? 'Treno' : 'Bus'}{stop.detail === stop.name ? '' : ' · ' + stop.detail}
-						</span>
-					</span>
-					{#if added}<Check class="size-5 shrink-0" /><span class="sr-only">Già aggiunta</span>
-					{:else}<Plus class="size-5 shrink-0" />{/if}
-				</Button>
-			{:else}
-				<p role="status">Nessuna fermata trovata.</p>
-			{/each}
-			{#if picking && matches.length > limit}
-				<button use:loadMore class="min-h-11 w-full text-sm" onclick={() => (limit += batch)}>
-					Mostra altre fermate
+					{#if sortDir === 'asc'}
+						<ArrowDown class="size-3.5" />
+					{:else}
+						<ArrowUp class="size-3.5" />
+					{/if}
+					{sortBy === 'name'
+						? sortDir === 'asc'
+							? 'A–Z'
+							: 'Z–A'
+						: sortBy === 'distance'
+							? sortDir === 'asc'
+								? 'Vicine'
+								: 'Lontane'
+							: sortDir === 'asc'
+								? '0–9'
+								: '9–0'}
 				</button>
-			{/if}
-		</div>
-	</div>
-</dialog>
-
-<dialog
-	bind:this={colorPicker}
-	aria-labelledby="color-title"
-	class="m-auto w-72 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
->
-	{@render dialogHeader('color-title', 'Colore della fermata', () => colorPicker.close())}
-	<div class="text-sm text-neutral-300">{selected.label}</div>
-	<div class="my-3 grid grid-cols-4 gap-y-1">
-		{#each Object.entries(palette) as [name, color] (name)}
-			<Button
-				variant="plain"
-				class="grid h-12 place-items-center"
-				aria-label={name}
-				title={name}
-				aria-pressed={accent(selected.id) === color}
-				onclick={() => setColor(name)}
+				<div class="ml-auto flex items-center gap-1.5">
+					<button
+						type="button"
+						aria-pressed={onlyFavorites}
+						class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 transition-colors focus-visible:ring-2 focus-visible:ring-ring {onlyFavorites
+							? 'border-amber-400/50 bg-amber-400/15 text-amber-400'
+							: 'border-white/10 bg-black/30 text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						onclick={() => {
+							onlyFavorites = !onlyFavorites;
+							resetScroll();
+						}}
+					>
+						<Star class="size-3.5" />Preferiti
+					</button>
+					<button
+						type="button"
+						aria-pressed={hideAdded}
+						class="inline-flex h-8 cursor-pointer items-center rounded-lg border px-2 transition-colors focus-visible:ring-2 focus-visible:ring-ring {hideAdded
+							? 'border-teal-300/50 bg-teal-300/15 text-teal-300'
+							: 'border-white/10 bg-black/30 text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						onclick={() => {
+							hideAdded = !hideAdded;
+							resetScroll();
+						}}
+					>
+						Nuove
+					</button>
+				</div>
+			</div>
+			<div
+				bind:this={results}
+				class="mt-3 min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-contain"
 			>
-				<span
-					class="grid size-8 place-items-center rounded-full text-black"
-					style:background-color={color}
-				>
-					{#if accent(selected.id) === color}<Check class="size-5" />{/if}
-				</span>
-			</Button>
-		{/each}
-	</div>
-	<label
-		class="mb-2 flex min-h-11 cursor-pointer items-center justify-between rounded-xl bg-secondary px-3 text-sm font-medium hover:bg-accent"
-	>
-		<span>Colore personalizzato</span>
-		<input
-			type="color"
-			aria-label="Colore personalizzato"
-			class="size-7 cursor-pointer rounded border-0 bg-transparent p-0"
-			value={hexAccent(selected.id)}
-			oninput={(e) => setColor(e.currentTarget.value, false)}
-		/>
-	</label>
-	<Button class="w-full" variant="secondary" onclick={() => setColor('')}>Ripristina colore</Button>
+				{#each matches.slice(0, limit) as stop (stop.id)}
+					{@const added = ids.includes(stop.id)}
+					<Button
+						variant="plain"
+						class="flex w-full items-center gap-3 border-b border-white/10 py-3 text-left hover:bg-white/5"
+						disabled={added}
+						onclick={() => {
+							restoreColor(stop.id);
+							restoreIcon(stop.id);
+							restoreName(stop.id);
+							save([...ids, stop.id]);
+							picker.close();
+						}}
+					>
+						{#if stop.train}<TrainFront class="size-5 shrink-0 text-amber-400" />{:else}<BusFront
+								class="size-5 shrink-0 text-teal-300"
+							/>{/if}
+						<span class="grow">
+							{stop.name}<span class="block text-sm text-muted-foreground">
+								{stop.train ? 'Treno' : 'Bus'}{stop.detail === stop.name ? '' : ' · ' + stop.detail}
+							</span>
+						</span>
+						{#if added}<Check class="size-5 shrink-0" /><span class="sr-only">Già aggiunta</span>
+						{:else}<Plus class="size-5 shrink-0" />{/if}
+					</Button>
+				{:else}
+					<p role="status">Nessuna fermata trovata.</p>
+				{/each}
+				{#if matches.length > limit}
+					<button use:loadMore class="min-h-11 w-full text-sm" onclick={() => (limit += batch)}>
+						Mostra altre fermate
+					</button>
+				{/if}
+			</div>
+		</div>
+	{/if}
 </dialog>
 
 <dialog
+	onclose={() => (modal = null)}
+	bind:this={styleDialog}
+	aria-labelledby="style-title"
+	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
+>
+	{#if modal === 'style'}
+		{@render dialogHeader('style-title', 'Icona e colore', () => styleDialog.close())}
+		<div class="text-sm text-neutral-300">{selected.label}</div>
+		<div class="mt-3 text-xs font-medium text-neutral-400">Icona</div>
+		<div class="mt-1.5 grid grid-cols-4 gap-1.5">
+			{#each iconIds as iconId (iconId)}
+				{@const entry = icons[iconId]}
+				{@const active = iconIdFor(selected.id) === iconId}
+				<Button
+					variant="plain"
+					class="grid h-11 place-items-center rounded-xl hover:bg-white/10 {active
+						? 'bg-white/10 ring-2 ring-white/75'
+						: ''}"
+					aria-label={entry.label}
+					title={entry.label}
+					aria-pressed={active}
+					onclick={() => setIcon(iconId)}
+				>
+					<entry.component class="size-5" style="color: {accent(selected.id)}" />
+				</Button>
+			{/each}
+		</div>
+		<div class="mt-3 text-xs font-medium text-neutral-400">Colore</div>
+		<div class="my-2 grid grid-cols-4 gap-y-1">
+			{#each Object.entries(palette) as [name, color] (name)}
+				<Button
+					variant="plain"
+					class="grid h-11 place-items-center"
+					aria-label={name}
+					title={name}
+					aria-pressed={accent(selected.id) === color}
+					onclick={() => setColor(name)}
+				>
+					<span
+						class="grid size-8 place-items-center rounded-full text-black"
+						style:background-color={color}
+					>
+						{#if accent(selected.id) === color}<Check class="size-5" />{/if}
+					</span>
+				</Button>
+			{/each}
+		</div>
+		<label
+			class="mb-2 flex min-h-11 cursor-pointer items-center justify-between rounded-xl bg-secondary px-3 text-sm font-medium hover:bg-accent"
+		>
+			<span>Colore personalizzato</span>
+			<input
+				type="color"
+				aria-label="Colore personalizzato"
+				class="size-7 cursor-pointer rounded border-0 bg-transparent p-0"
+				value={hexAccent(selected.id)}
+				oninput={(e) => setColor(e.currentTarget.value)}
+			/>
+		</label>
+		<div class="flex gap-2">
+			<Button class="flex-1" variant="secondary" onclick={resetStyle}>Ripristina</Button>
+			<Button class="flex-1" onclick={() => styleDialog.close()}>Fatto</Button>
+		</div>
+	{/if}
+</dialog>
+
+<dialog
+	onclose={() => (modal = null)}
 	bind:this={renameDialog}
 	aria-labelledby="rename-title"
 	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
 >
-	{@render dialogHeader('rename-title', 'Rinomina fermata', () => renameDialog.close())}
-	<div class="text-sm text-neutral-300">{selected.label}</div>
-	<form
-		class="mt-3 space-y-2"
-		onsubmit={(e) => {
-			e.preventDefault();
-			setName(draftName);
-		}}
-	>
-		<input
-			type="text"
-			class="field"
-			aria-label="Nuovo nome"
-			maxlength="60"
-			placeholder={selected.defaultName}
-			bind:value={draftName}
-		/>
-		<Button type="submit" class="w-full">Salva</Button>
-		<Button class="w-full" variant="secondary" onclick={() => setName('')}>Ripristina nome</Button>
-	</form>
+	{#if modal === 'rename'}
+		{@render dialogHeader('rename-title', 'Rinomina fermata', () => renameDialog.close())}
+		<div class="text-sm text-neutral-300">{selected.label}</div>
+		<form
+			class="mt-3 space-y-2"
+			onsubmit={(e) => {
+				e.preventDefault();
+				setName(draftName);
+			}}
+		>
+			<input
+				type="text"
+				class="field"
+				aria-label="Nuovo nome"
+				maxlength="60"
+				placeholder={selected.defaultName}
+				bind:value={draftName}
+			/>
+			<Button type="submit" class="w-full">Salva</Button>
+			<Button class="w-full" variant="secondary" onclick={() => setName('')}>
+				Ripristina nome
+			</Button>
+		</form>
+	{/if}
 </dialog>
 
 <dialog
+	onclose={() => (modal = null)}
 	bind:this={deleteDialog}
 	aria-labelledby="delete-title"
 	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
 >
-	{@render dialogHeader('delete-title', 'Rimuovi fermata', () => deleteDialog.close())}
-	<p class="mt-2 text-sm text-neutral-300">
-		Vuoi rimuovere <strong class="text-white">{selected.label}</strong> dalle tue fermate?
-	</p>
-	<div class="mt-4 flex gap-2">
-		<Button class="flex-1" variant="secondary" onclick={() => deleteDialog.close()}>Annulla</Button>
-		<Button
-			class="flex-1 bg-rose-500! text-white! hover:bg-rose-400!"
-			onclick={() => {
-				save(ids.filter((x) => x !== selected.id));
-				deleteDialog.close();
-			}}
-		>
-			Rimuovi
-		</Button>
-	</div>
+	{#if modal === 'delete'}
+		{@render dialogHeader('delete-title', 'Rimuovi fermata', () => deleteDialog.close())}
+		<p class="mt-2 text-sm text-neutral-300">
+			Vuoi rimuovere <strong class="text-white">{selected.label}</strong> dalle tue fermate?
+		</p>
+		<div class="mt-4 flex gap-2">
+			<Button class="flex-1" variant="secondary" onclick={() => deleteDialog.close()}>
+				Annulla
+			</Button>
+			<Button
+				class="flex-1 bg-rose-500! text-white! hover:bg-rose-400!"
+				onclick={() => {
+					save(ids.filter((x) => x !== selected.id));
+					deleteDialog.close();
+				}}
+			>
+				Rimuovi
+			</Button>
+		</div>
+	{/if}
 </dialog>

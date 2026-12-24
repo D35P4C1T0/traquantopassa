@@ -42,6 +42,7 @@ export interface Trip {
 	routeColor: string;
 	destination: string;
 	minutes: number;
+	expectedTime: string;
 	vehicleId: string | null;
 	lastUpdatedTimestamp: number | null;
 	delay: number | null;

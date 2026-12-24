@@ -143,6 +143,7 @@ describe('trips mapping & caching', () => {
 		const stop = { id: 1, code: '1n', coordinates: { latitude: 46, longitude: 11 } };
 		const first = await getTrips(stop);
 		expect(first.value.trips[0].minutes).toBe(10);
+		expect(first.value.trips[0].expectedTime).toBe('12:10');
 		expect(first.value.trips[0].isOutdated).toBe(false);
 		vi.setSystemTime(Date.now() + 70_000);
 		failTrips = true;
@@ -258,5 +259,20 @@ describe('getRankings', () => {
 				},
 			]),
 		).toEqual({ '20125': 8 });
+	});
+
+	it('defaults API_BASE_URL when unset and rejects non-stop slugs with 404 before fetching', async () => {
+		config.API_BASE_URL = '';
+		const fetch = vi.fn(async () => Response.json(fixture.routes));
+		vi.stubGlobal('fetch', fetch);
+		const { fetchRoutes, getStopBoard } = await import('./bus.js');
+		await expect(getStopBoard('dev-sw.js')).rejects.toMatchObject({ status: 404 });
+		expect(fetch).not.toHaveBeenCalled();
+		await fetchRoutes();
+		expect(fetch).toHaveBeenCalledWith(
+			expect.stringMatching(/^https:\/\/app-tpl\.tndigit\.it\/gtlservice\/routes/),
+			expect.any(Object),
+		);
+		config.API_BASE_URL = 'https://bus.test';
 	});
 });

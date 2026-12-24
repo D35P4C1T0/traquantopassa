@@ -1,7 +1,7 @@
 import * as env from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import * as logger from '#lib/logger.js';
-import type { Route, Stop, StopGroup, StopGroupDetails, Trip } from '#lib/types.js';
+import type { Coordinates, Route, Stop, StopGroup, StopGroupDetails, Trip } from '#lib/types.js';
 import { customSlugs, customStopNames, getStationForStop, stopsRankingFallback } from './data.js';
 import {
 	arrayOf,
@@ -49,7 +49,42 @@ type ApiTrip = {
 	tripHeadsign: string;
 	stopTimes: { stopId: number; stopSequence: number; arrivalTime: string }[];
 };
-type StoredTrip = Omit<Trip, 'minutes' | 'isOutdated' | 'lastUpdatedTimestamp'> & {
+export interface LiveBus {
+	id: string;
+	vehicleId: string | null;
+	headsign: string;
+	delay: number;
+	lastUpdatedAt: number;
+	stale: boolean;
+	fromStop: string;
+	toStop: string;
+	stopSequence: number;
+	totalStops: number;
+	lat: number;
+	lng: number;
+	bearing: number;
+}
+export interface RouteLive {
+	routeId: number;
+	paths: [number, number][][];
+	vehicles: LiveBus[];
+	nextDeparture: string | null;
+	updatedAt: number;
+	stale: boolean;
+}
+type RouteTripRaw = {
+	tripId: string;
+	directionId?: number;
+	delay: number | null;
+	lastEventRecivedAt: string | null;
+	lastSequenceDetection: number;
+	matricolaBus?: number | null;
+	stopNext?: number | null;
+	tripHeadsign: string;
+	stopTimes: { stopId: number; stopSequence: number; arrivalTime: string }[];
+};
+
+type StoredTrip = Omit<Trip, 'minutes' | 'expectedTime' | 'isOutdated' | 'lastUpdatedTimestamp'> & {
 	expectedAt: number;
 	lastLiveAt: number | null;
 };
@@ -81,8 +116,14 @@ const tripsCache = new ResourceCache<{ name: string; trips: StoredTrip[]; partia
 	LIVE_FRESH_MS,
 	LIVE_MAX_AGE_MS,
 );
+const routeLiveCache = new ResourceCache<RouteTripRaw[]>(LIVE_FRESH_MS, LIVE_MAX_AGE_MS);
+const routePathsCache = new ResourceCache<[number, number][][]>(
+	METADATA_FRESH_MS,
+	METADATA_MAX_AGE_MS,
+);
 const rankingsCache = new ResourceCache<Record<string, number>>(300_000, 300_000, 1);
 let stopNames: Record<number, string> = {};
+let stopToGroup: Record<number, { code: string; coordinates: Coordinates }> = {};
 
 const isApiStop = (v: unknown): v is ApiStop =>
 	isRecord(v) &&
@@ -127,7 +168,7 @@ export const isApiTrip = (v: unknown): v is ApiTrip =>
 	);
 
 async function request(path: string, label: string, timeout = 10_000): Promise<unknown> {
-	if (!env.API_BASE_URL) throw new Error('Missing API_BASE_URL environment variable');
+	const base = httpOrigin(env.API_BASE_URL || 'https://app-tpl.tndigit.it', 'API_BASE_URL');
 	const auth =
 		'Basic ' +
 		Buffer.from(
@@ -135,13 +176,10 @@ async function request(path: string, label: string, timeout = 10_000): Promise<u
 		).toString('base64');
 	const start = performance.now();
 	logger.info('Fetching ' + label);
-	const res = await fetchChecked(
-		httpOrigin(env.API_BASE_URL, 'API_BASE_URL') + '/gtlservice/' + path,
-		{
-			headers: { Authorization: auth },
-			signal: AbortSignal.timeout(timeout),
-		},
-	);
+	const res = await fetchChecked(base + '/gtlservice/' + path, {
+		headers: { Authorization: auth },
+		signal: AbortSignal.timeout(timeout),
+	});
 	const data: unknown = await res.json();
 	logger.info(`Fetched ${label} in ${elapsed(start)} ms`);
 	return data;
@@ -215,11 +253,14 @@ export function getStopGroupsResource() {
 			g.coordinates.latitude += stopLat;
 			g.coordinates.longitude += stopLon;
 		}
-		for (const { coordinates, stops } of groups.values()) {
-			coordinates.latitude /= stops.length;
-			coordinates.longitude /= stops.length;
+		const byStopId: Record<number, { code: string; coordinates: Coordinates }> = {};
+		for (const g of groups.values()) {
+			g.coordinates.latitude /= g.stops.length;
+			g.coordinates.longitude /= g.stops.length;
+			for (const s of g.stops) byStopId[s.id] = { code: g.code, coordinates: g.coordinates };
 		}
 		stopNames = names;
+		stopToGroup = byStopId;
 		return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
 	});
 }
@@ -304,6 +345,11 @@ export async function getTrips(stop: Stop) {
 			trips: res.value.trips.map(({ expectedAt, lastLiveAt, ...t }) => ({
 				...t,
 				minutes: Math.max(0, Math.ceil((expectedAt - now) / 60_000)),
+				expectedTime: new Date(expectedAt).toLocaleTimeString('it-IT', {
+					timeZone: 'Europe/Rome',
+					hour: '2-digit',
+					minute: '2-digit',
+				}),
 				lastUpdatedTimestamp: lastLiveAt,
 				isOutdated: lastLiveAt !== null && now - lastLiveAt > 300_000,
 			})),
@@ -349,6 +395,7 @@ export async function getRankings(stops: StopGroup[]) {
 }
 
 export async function getStopBoard(slug: string): Promise<{ details: StopGroupDetails }> {
+	if (!/^[a-z0-9]+$/i.test(slug)) error(404);
 	const groups = await getStopGroupsResource().catch(unavailable('Error fetching stop metadata'));
 	const group = groups.value.find((g) => g.slugs.includes(slug));
 	if (!group) error(404);
@@ -367,5 +414,147 @@ export async function getStopBoard(slug: string): Promise<{ details: StopGroupDe
 			directions: results.map((r) => r.value).sort((a, b) => a.name.localeCompare(b.name)),
 			trainStationSlug: getStationForStop(group.slugs[0]),
 		},
+	};
+}
+
+const isRouteTripRaw = (v: unknown): v is RouteTripRaw =>
+	isRecord(v) &&
+	text(v.tripId) &&
+	int(v.lastSequenceDetection, 0) &&
+	text(v.tripHeadsign) &&
+	Array.isArray(v.stopTimes) &&
+	v.stopTimes.length > 1 &&
+	v.stopTimes.every(
+		(s) =>
+			isRecord(s) &&
+			finite(s.stopId) &&
+			int(s.stopSequence, 1) &&
+			text(s.arrivalTime) &&
+			/^\d{2}:\d{2}:\d{2}$/.test(s.arrivalTime),
+	);
+
+function hmsToSeconds(hms: string) {
+	const [h, m, s] = hms.split(':').map(Number);
+	return h * 3600 + m * 60 + s;
+}
+
+function romeSeconds(now: number) {
+	const parts = new Intl.DateTimeFormat('en-GB', {
+		timeZone: 'Europe/Rome',
+		hour: '2-digit',
+		minute: '2-digit',
+		second: '2-digit',
+		hour12: false,
+	}).formatToParts(now);
+	const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+	return get('hour') * 3600 + get('minute') * 60 + get('second');
+}
+
+function extractRouteEdges(trips: RouteTripRaw[]): [number, number][][] {
+	const edges = new Map<string, [number, number][]>();
+	for (const trip of trips) {
+		for (let i = 0; i < trip.stopTimes.length - 1; i++) {
+			const a = stopToGroup[trip.stopTimes[i].stopId];
+			const b = stopToGroup[trip.stopTimes[i + 1].stopId];
+			if (!a || !b || a.code === b.code) continue;
+			const key = a.code < b.code ? `${a.code}:${b.code}` : `${b.code}:${a.code}`;
+			if (edges.has(key)) continue;
+			edges.set(key, [
+				[a.coordinates.longitude, a.coordinates.latitude],
+				[b.coordinates.longitude, b.coordinates.latitude],
+			]);
+		}
+	}
+	return [...edges.values()];
+}
+
+export async function getRouteLive(routeId: number): Promise<RouteLive> {
+	if (!int(routeId, 1)) error(404);
+	const [routes] = await Promise.all([getRoutesResource(), getStopGroupsResource()]).catch(
+		unavailable('Error fetching route metadata'),
+	);
+	if (!routes.value.some((r) => r.id === routeId)) error(404);
+
+	const routeKey = String(routeId);
+	const fetchRouteTrips = async (limit: number) => {
+		const raw = await request(
+			`trips_new?routeId=${routeId}&type=U&limit=${limit}`,
+			`route trips for ${routeId}`,
+			8_000,
+		);
+		if (!Array.isArray(raw)) throw new Error('Invalid route trips payload');
+		return raw.filter(isRouteTripRaw);
+	};
+
+	const [res, pathsRes] = await Promise.all([
+		routeLiveCache.get(routeKey, () => fetchRouteTrips(20)),
+		routePathsCache.get(routeKey, async () => extractRouteEdges(await fetchRouteTrips(100))),
+	]).catch(unavailable('Error fetching route trips'));
+
+	const now = Date.now();
+	const nowSec = romeSeconds(now);
+	const seen = new Map<string, LiveBus>();
+	for (const trip of res.value) {
+		if (
+			trip.delay === null ||
+			!finite(trip.delay) ||
+			!validDate(trip.lastEventRecivedAt) ||
+			trip.stopNext === 0 ||
+			trip.lastSequenceDetection < 1
+		) {
+			continue;
+		}
+		const lastUpdatedAt = Date.parse(trip.lastEventRecivedAt);
+		if (now - lastUpdatedAt > 15 * 60_000) continue;
+		const idx = trip.stopTimes.findIndex((s) => s.stopSequence === trip.lastSequenceDetection);
+		if (idx < 0 || idx >= trip.stopTimes.length - 1) continue;
+		const from = trip.stopTimes[idx];
+		const to = trip.stopTimes[idx + 1];
+		const c0 = stopToGroup[from.stopId]?.coordinates;
+		const c1 = stopToGroup[to.stopId]?.coordinates;
+		if (!c0 || !c1) continue;
+
+		const t0 = hmsToSeconds(from.arrivalTime) + trip.delay * 60;
+		const t1 = hmsToSeconds(to.arrivalTime) + trip.delay * 60;
+		const rawFrac = t1 > t0 ? (nowSec - t0) / (t1 - t0) : 0.45;
+		const frac = Math.max(0.15, Math.min(0.9, rawFrac));
+		const lat = c0.latitude + (c1.latitude - c0.latitude) * frac;
+		const lng = c0.longitude + (c1.longitude - c0.longitude) * frac;
+		const dy = c1.latitude - c0.latitude;
+		const dx = (c1.longitude - c0.longitude) * Math.cos((c0.latitude * Math.PI) / 180);
+		const bearing = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+		const vehicleId = int(trip.matricolaBus, 0) ? String(trip.matricolaBus) : null;
+		const key = vehicleId ?? trip.tripId;
+		const existing = seen.get(key);
+		if (existing && existing.lastUpdatedAt >= lastUpdatedAt) continue;
+		seen.set(key, {
+			id: key,
+			vehicleId,
+			headsign: trip.tripHeadsign,
+			delay: trip.delay,
+			lastUpdatedAt,
+			stale: now - lastUpdatedAt > 300_000,
+			fromStop: getStopName(from.stopId) || `Fermata ${from.stopId}`,
+			toStop: getStopName(to.stopId) || `Fermata ${to.stopId}`,
+			stopSequence: trip.lastSequenceDetection,
+			totalStops: trip.stopTimes.length,
+			lat,
+			lng,
+			bearing,
+		});
+	}
+
+	const nextDeparture =
+		seen.size === 0 && res.value.length > 0
+			? res.value[0].stopTimes[0].arrivalTime.slice(0, 5)
+			: null;
+
+	return {
+		routeId,
+		paths: pathsRes.value,
+		vehicles: [...seen.values()],
+		nextDeparture,
+		updatedAt: res.cachedAt.getTime(),
+		stale: res.stale,
 	};
 }
