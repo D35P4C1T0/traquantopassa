@@ -535,7 +535,9 @@ test('map UI flow: worker loads, bus pins stay anchored on zoom, sheets do not o
 	];
 	await page.route('**/api/stops/*', (route) => route.fulfill({ json: stopResp }));
 
-	// Re-open /mappa at 390x844 so stop [11.12, 46.07] is centered near initial center [11.119511, 46.071756]
+	// Return home to reset saved camera before opening fresh /mappa at 390x844 so stop [11.12, 46.07] sits at zoom 14.5
+	await page.getByRole('link', { name: 'Torna a Le mie fermate' }).click();
+	await expect(page).toHaveURL('/');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/mappa');
 	await expect(page.locator('.maplibregl-canvas')).toBeVisible();
@@ -598,9 +600,19 @@ test('map UI flow: worker loads, bus pins stay anchored on zoom, sheets do not o
 	).toHaveAttribute('aria-pressed', 'true');
 	await auditLayout(page, '/<stop>?linea=5 from map @ 320px');
 
-	// Back to map works cleanly
+	// Back to map restores active line 5 + open stop sheet
 	await backToMap.click();
 	await expect(page).toHaveURL('/mappa');
+	await expect(
+		page
+			.getByRole('group', { name: 'Filtra per linea autobus' })
+			.getByRole('button', { name: '5', exact: true }),
+	).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'Chiudi dettagli fermata' })).toBeVisible();
+
+	// Exiting to home clears saved map state
+	await page.getByRole('link', { name: 'Torna a Le mie fermate' }).click();
+	await expect(page).toHaveURL('/');
 
 	health.assertClean();
 });
@@ -744,6 +756,10 @@ test('map Vai a mode: grouped UNI & Stazione FS picker, arrival ranking, non-ove
 	);
 
 	for (const vp of VIEWPORTS.slice(0, 2)) {
+		if (vp.name !== 'narrow') {
+			await page.getByRole('link', { name: 'Torna a Le mie fermate' }).click();
+			await expect(page).toHaveURL('/');
+		}
 		await page.setViewportSize({ width: vp.width, height: vp.height });
 		await page.goto('/mappa');
 		await expect(page.locator('.maplibregl-canvas')).toBeVisible();
@@ -785,6 +801,15 @@ test('map Vai a mode: grouped UNI & Stazione FS picker, arrival ranking, non-ove
 		'href',
 		'/mappa',
 	);
+
+	// Browser Back preserves Vai a destination (Povo) and the 2nd selected bus option
+	await page.goBack();
+	await expect(page).toHaveURL('/mappa');
+	await expect(page.getByRole('button', { name: /14:35/ })).toHaveAttribute('aria-pressed', 'true');
+
+	// Return home to clear saved map state, then verify fresh /mappa and map search
+	await page.getByRole('link', { name: 'Torna a Le mie fermate' }).click();
+	await expect(page).toHaveURL('/');
 
 	// Map search: open, filter stop by code, select stop sheet, then search hub -> Vai a
 	await page.goto('/mappa');

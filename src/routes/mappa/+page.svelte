@@ -2,6 +2,7 @@
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 	import { onMount, tick } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		ArrowLeft,
@@ -26,6 +27,20 @@
 
 	type MapStop = (typeof data.stops)[number];
 	type PreviewBoard = { kind: 'train'; items: Train[] } | { kind: 'bus'; items: Trip[] };
+	type SavedMapState = {
+		center: [number, number];
+		zoom: number;
+		bearing: number;
+		modeFilter: 'bus' | 'train' | null;
+		selectedLineId: number | null;
+		selectedId: string | null;
+		goMode: boolean;
+		selectedHubId: string | null;
+		selectedOptionId: string | null;
+		goOrigin: { lat: number; lng: number; gps: boolean } | null;
+		showAllGo: boolean;
+	};
+	const MAP_STATE_KEY = 'tqp_map_state';
 
 	let { data } = $props();
 	let container: HTMLDivElement;
@@ -67,6 +82,97 @@
 	};
 	let busMarkers: Record<string, BusMarkerItem> = {};
 	let ready = false;
+	let skipNextGoFit = false;
+	let clearingForHome = false;
+
+	function persistMapState() {
+		try {
+			const c = map?.getCenter();
+			const state: SavedMapState = {
+				center: c ? [c.lng, c.lat] : [11.119511, 46.071756],
+				zoom: map?.getZoom() ?? 14.5,
+				bearing: map?.getBearing() ?? 0,
+				modeFilter,
+				selectedLineId,
+				selectedId,
+				goMode,
+				selectedHubId,
+				selectedOptionId,
+				goOrigin,
+				showAllGo,
+			};
+			sessionStorage.setItem(MAP_STATE_KEY, JSON.stringify(state));
+		} catch {
+			// Storage may be unavailable in private browsing.
+		}
+	}
+
+	function readSavedMapState(): SavedMapState | null {
+		try {
+			const raw = sessionStorage.getItem(MAP_STATE_KEY);
+			if (!raw) return null;
+			const s = JSON.parse(raw) as Partial<SavedMapState>;
+			if (
+				!Array.isArray(s.center) ||
+				s.center.length !== 2 ||
+				!Number.isFinite(s.center[0]) ||
+				!Number.isFinite(s.center[1]) ||
+				typeof s.zoom !== 'number' ||
+				!Number.isFinite(s.zoom)
+			) {
+				return null;
+			}
+			const bearing = typeof s.bearing === 'number' && Number.isFinite(s.bearing) ? s.bearing : 0;
+			const mf = s.modeFilter === 'bus' || s.modeFilter === 'train' ? s.modeFilter : null;
+			const lineId =
+				typeof s.selectedLineId === 'number' && lineById.has(s.selectedLineId)
+					? s.selectedLineId
+					: null;
+			const stopId =
+				typeof s.selectedId === 'string' && stopById.has(s.selectedId) ? s.selectedId : null;
+			const hubId =
+				typeof s.selectedHubId === 'string' && hubById.has(s.selectedHubId)
+					? s.selectedHubId
+					: null;
+			const origin =
+				s.goOrigin &&
+				typeof s.goOrigin.lat === 'number' &&
+				Number.isFinite(s.goOrigin.lat) &&
+				typeof s.goOrigin.lng === 'number' &&
+				Number.isFinite(s.goOrigin.lng)
+					? { lat: s.goOrigin.lat, lng: s.goOrigin.lng, gps: Boolean(s.goOrigin.gps) }
+					: null;
+			return {
+				center: [s.center[0], s.center[1]],
+				zoom: s.zoom,
+				bearing,
+				modeFilter: mf,
+				selectedLineId: lineId,
+				selectedId: stopId,
+				goMode: Boolean(s.goMode),
+				selectedHubId: hubId,
+				selectedOptionId: typeof s.selectedOptionId === 'string' ? s.selectedOptionId : null,
+				goOrigin: origin,
+				showAllGo: Boolean(s.showAllGo),
+			};
+		} catch {
+			return null;
+		}
+	}
+
+	beforeNavigate(({ to }) => {
+		if (to?.route.id === '/') {
+			clearingForHome = true;
+			try {
+				sessionStorage.removeItem(MAP_STATE_KEY);
+			} catch {
+				// Ignore storage errors.
+			}
+		} else {
+			clearingForHome = false;
+			persistMapState();
+		}
+	});
 
 	const stopById = $derived(new Map(data.stops.map((s) => [s.id, s])));
 	const lineById = $derived(new Map(data.lines.map((l) => [l.id, l])));
@@ -698,7 +804,9 @@
 			}
 		};
 		loadingGo = true;
-		void load(true);
+		const shouldFit = !skipNextGoFit;
+		skipNextGoFit = false;
+		void load(shouldFit);
 		const interval = setInterval(() => {
 			if (document.visibilityState === 'visible') void load(false);
 		}, 25_000);
@@ -756,6 +864,24 @@
 
 	onMount(() => {
 		let cancelled = false;
+		const restored = readSavedMapState();
+		if (restored) {
+			modeFilter = restored.modeFilter;
+			selectedLineId = restored.selectedLineId;
+			selectedId = restored.selectedId;
+			goMode = restored.goMode;
+			selectedHubId = restored.selectedHubId;
+			selectedOptionId = restored.selectedOptionId;
+			goOrigin = restored.goOrigin;
+			showAllGo = restored.showAllGo;
+			if (restored.goMode && restored.selectedHubId) skipNextGoFit = true;
+		}
+
+		const onPageHide = () => {
+			if (!clearingForHome) persistMapState();
+		};
+		window.addEventListener('pagehide', onPageHide);
+
 		void (async () => {
 			const lib = await import('maplibre-gl');
 			if (cancelled) return;
@@ -764,8 +890,9 @@
 			const instance = new lib.Map({
 				container,
 				style: 'https://tiles.openfreemap.org/styles/fiord',
-				center: [11.119511, 46.071756],
-				zoom: 14.5,
+				center: restored?.center ?? [11.119511, 46.071756],
+				zoom: restored?.zoom ?? 14.5,
+				bearing: restored?.bearing ?? 0,
 				attributionControl: { compact: true },
 			});
 			map = instance;
@@ -1003,11 +1130,13 @@
 				syncHubs();
 				syncBusMarkers();
 				syncSelected();
-				if (await isGeolocationGranted()) geo.trigger();
+				if (!restored && (await isGeolocationGranted())) geo.trigger();
 			});
 		})();
 
 		return () => {
+			window.removeEventListener('pagehide', onPageHide);
+			if (!clearingForHome) persistMapState();
 			cancelled = true;
 			ready = false;
 			clearBusMarkers();
