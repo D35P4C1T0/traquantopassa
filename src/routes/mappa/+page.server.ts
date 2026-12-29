@@ -1,4 +1,9 @@
-import { getRoutesResource, getStopGroupsResource } from '#lib/server/bus.js';
+import {
+	getHubSummaries,
+	getRoutesResource,
+	getStopGroupsResource,
+	type HubSummary,
+} from '#lib/server/bus.js';
 import { getStationList } from '#lib/server/rfi.js';
 import * as logger from '#lib/logger.js';
 import type { Route, StopGroup } from '#lib/types.js';
@@ -19,6 +24,7 @@ let cachedStopsRef: StopGroup[] | null = null;
 let cachedRoutesRef: Route[] | null = null;
 let cachedStops: MapStop[] = stations;
 let cachedLines: MapLine[] = [];
+let cachedHubs: HubSummary[] = [];
 
 export async function load() {
 	try {
@@ -37,6 +43,7 @@ export async function load() {
 				})),
 				...stations,
 			];
+			cachedHubs = getHubSummaries(stops.value);
 		}
 		if (routes.value !== cachedRoutesRef) {
 			cachedRoutesRef = routes.value;
@@ -47,9 +54,14 @@ export async function load() {
 				color,
 			}));
 		}
-		return { stops: cachedStops, lines: cachedLines, stale: stops.stale || routes.stale };
+		return {
+			stops: cachedStops,
+			lines: cachedLines,
+			hubs: cachedHubs,
+			stale: stops.stale || routes.stale,
+		};
 	} catch (err) {
 		logger.error('Error while fetching bus stops for map', err);
-		return { stops: stations, lines: [], stale: true };
+		return { stops: stations, lines: [], hubs: [], stale: true };
 	}
 }

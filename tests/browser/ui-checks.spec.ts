@@ -605,6 +605,191 @@ test('map UI flow: worker loads, bus pins stay anchored on zoom, sheets do not o
 	health.assertClean();
 });
 
+test('map Vai a mode: grouped UNI & Stazione FS picker, arrival ranking, non-overlap, and board handoff', async ({
+	page,
+}) => {
+	const health = trackHealth(page);
+	await stubMapTiles(page);
+
+	const now = Date.now();
+	await page.route('**/api/go/povo*', (route) =>
+		route.fulfill({
+			json: {
+				hub: {
+					id: 'povo',
+					name: 'Povo · Polo Fabio Ferrari',
+					shortName: 'Povo',
+					subtitle: 'DISI, Fisica, Matematica, CIBIO',
+					kind: 'uni',
+					lat: 46.06713,
+					lng: 11.15051,
+					stopIds: ['bus:90001'],
+					stops: [
+						{
+							id: 'bus:90001',
+							code: '90001',
+							slug: '90001',
+							name: 'Povo Polo Scientifico Est',
+							lat: 46.06713,
+							lng: 11.15051,
+							distanceM: 17,
+							walkMinutes: 0,
+						},
+					],
+				},
+				origin: { lat: 46.07176, lng: 11.11951 },
+				boardStops: [
+					{
+						id: 'bus:20125',
+						code: '20125',
+						slug: 'stazione',
+						name: 'Stazione FS',
+						lat: 46.07,
+						lng: 11.12,
+						distanceM: 160,
+						walkMinutes: 2,
+						rank: 1,
+						bestArrivalTime: '14:28',
+						bestLine: '5',
+						bestColor: '#123456',
+					},
+				],
+				options: [
+					{
+						id: 'opt-1',
+						routeId: 5,
+						routeName: '5',
+						routeColor: '#123456',
+						destination: 'Povo',
+						boardStop: {
+							id: 'bus:20125',
+							code: '20125',
+							slug: 'stazione',
+							name: 'Stazione FS',
+							lat: 46.07,
+							lng: 11.12,
+							distanceM: 160,
+							walkMinutes: 2,
+						},
+						dropStop: {
+							id: 'bus:90001',
+							code: '90001',
+							slug: '90001',
+							name: 'Povo Polo Scientifico Est',
+							lat: 46.06713,
+							lng: 11.15051,
+							distanceM: 17,
+							walkMinutes: 0,
+						},
+						departureMinutes: 4,
+						departureTime: '14:16',
+						arrivalAtStopTime: '14:28',
+						arrivalTime: '14:28',
+						arrivalAtHubMs: now + 960_000,
+						totalMinutes: 16,
+						rideMinutes: 12,
+						delay: 0,
+						live: true,
+						stale: false,
+						path: [
+							[11.12, 46.07],
+							[11.15051, 46.06713],
+						],
+					},
+					{
+						id: 'opt-2',
+						routeId: 5,
+						routeName: '5',
+						routeColor: '#123456',
+						destination: 'Povo',
+						boardStop: {
+							id: 'bus:20125',
+							code: '20125',
+							slug: 'stazione',
+							name: 'Stazione FS',
+							lat: 46.07,
+							lng: 11.12,
+							distanceM: 160,
+							walkMinutes: 2,
+						},
+						dropStop: {
+							id: 'bus:90001',
+							code: '90001',
+							slug: '90001',
+							name: 'Povo Sommarive',
+							lat: 46.06549,
+							lng: 11.1504,
+							distanceM: 190,
+							walkMinutes: 3,
+						},
+						departureMinutes: 9,
+						departureTime: '14:21',
+						arrivalAtStopTime: '14:32',
+						arrivalTime: '14:35',
+						arrivalAtHubMs: now + 1_380_000,
+						totalMinutes: 23,
+						rideMinutes: 11,
+						delay: null,
+						live: false,
+						stale: false,
+						path: [
+							[11.12, 46.07],
+							[11.1504, 46.06549],
+						],
+					},
+				],
+				updatedAt: now,
+			},
+		}),
+	);
+
+	for (const vp of VIEWPORTS.slice(0, 2)) {
+		await page.setViewportSize({ width: vp.width, height: vp.height });
+		await page.goto('/mappa');
+		await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+
+		// Enter "Vai a" mode -> destination picker sheet & quick chips appear
+		await page.getByRole('button', { name: 'Vai a', exact: true }).click();
+		await expect(page.getByText('Dove vuoi andare?')).toBeVisible();
+		await expect(page.getByRole('button', { name: /Piazza Dante · Stazione FS/ })).toBeVisible();
+		await expect(page.getByRole('button', { name: /Povo · Polo Fabio Ferrari/ })).toBeVisible();
+		await auditLayout(page, `/mappa Vai a picker @ ${vp.name}`, { checkVerticalFit: true });
+
+		// Select Povo -> ranked arrival sheet opens with no overlap
+		await page.getByRole('button', { name: /Povo · Polo Fabio Ferrari/ }).click();
+		await expect(page.getByText('Più veloce', { exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: /14:28/ })).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
+		await expect(page.getByRole('button', { name: /14:35/ })).toBeVisible();
+
+		const locateBox = (await page
+			.getByRole('button', { name: 'Centra sulla mia posizione' })
+			.boundingBox())!;
+		const sheetBox = (await page.locator('.sheet-in').boundingBox())!;
+		expect(locateBox.y + locateBox.height).toBeLessThanOrEqual(sheetBox.y + 1);
+		await auditLayout(page, `/mappa Vai a Povo ranked @ ${vp.name}`, { checkVerticalFit: true });
+
+		// Select 2nd option -> aria-pressed switches
+		await page.getByRole('button', { name: /14:35/ }).click();
+		await expect(page.getByRole('button', { name: /14:35/ })).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
+	}
+
+	// CTA hands off to boarding stop with ?linea=5 and contextual Mappa back link
+	await page.getByRole('link', { name: /Orari Stazione FS \(Linea 5\)/ }).click();
+	await expect(page).toHaveURL(/\/stazione\?linea=5$/);
+	await expect(page.getByRole('link', { name: 'Mappa', exact: true }).first()).toHaveAttribute(
+		'href',
+		'/mappa',
+	);
+
+	health.assertClean();
+});
+
 test('footer navigation links resolve without errors or layout overflow', async ({ page }) => {
 	const health = trackHealth(page);
 	await stubMapTiles(page);

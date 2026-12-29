@@ -276,3 +276,148 @@ describe('getRankings', () => {
 		config.API_BASE_URL = 'https://bus.test';
 	});
 });
+
+describe('planTripsToHub (UNI & Stazione FS routing)', () => {
+	it('ranks reachable buses by earliest arrival at destination and filters wrong-direction or missed buses', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(Date.parse('2026-09-28T14:00:00+02:00'));
+		const stops = [
+			// Boarding stop A (~100m from origin 46.068, 11.127 -> 1 min walk)
+			{
+				stopId: 10,
+				stopName: 'Piazza Venezia',
+				town: 'Trento',
+				stopCode: '21745z',
+				stopLat: 46.0685,
+				stopLon: 11.1275,
+				routes: [{ routeId: 5 }, { routeId: 13 }],
+			},
+			// Boarding stop B (~300m from origin -> 4 min walk)
+			{
+				stopId: 11,
+				stopName: 'Via Grazioli',
+				town: 'Trento',
+				stopCode: '21740z',
+				stopLat: 46.066,
+				stopLon: 11.125,
+				routes: [{ routeId: 5 }],
+			},
+			// Destination stop 1 at Povo Polo Ferrari (17m -> 0 min walk)
+			{
+				stopId: 20,
+				stopName: 'Povo Polo Scientifico Est',
+				town: 'Trento',
+				stopCode: '25055z',
+				stopLat: 46.06713,
+				stopLon: 11.15051,
+				routes: [{ routeId: 5 }],
+			},
+			// Destination stop 2 at Povo Sommarive (~190m -> 3 min walk)
+			{
+				stopId: 21,
+				stopName: 'Povo Sommarive',
+				town: 'Trento',
+				stopCode: '25050z',
+				stopLat: 46.06549,
+				stopLon: 11.1504,
+				routes: [{ routeId: 5 }, { routeId: 13 }],
+			},
+		];
+		const routes = [
+			{ routeId: 5, routeShortName: '5', routeLongName: 'Centro - Povo', routeColor: 'e11d48' },
+			{ routeId: 13, routeShortName: '13', routeLongName: 'Fiera - Povo', routeColor: '0d9488' },
+		];
+		const tripsByStop: Record<number, unknown[]> = {
+			10: [
+				// Fast Line 5 departing in 5 min (14:05), arrives Polo Scientifico Est in 10 min (14:15, +0m walk = 14:15)
+				{
+					tripId: 'fast-5',
+					routeId: 5,
+					oraArrivoEffettivaAFermataSelezionata: '2026-09-28T14:05:00+02:00',
+					oraArrivoProgrammataAFermataSelezionata: '2026-09-28T14:05:00+02:00',
+					stopNext: 10,
+					lastSequenceDetection: 1,
+					delay: 0,
+					lastEventRecivedAt: '2026-09-28T13:59:30+02:00',
+					tripHeadsign: 'Povo Oltrecastello',
+					stopTimes: [
+						{ stopId: 10, stopSequence: 1, arrivalTime: '14:05:00' },
+						{ stopId: 21, stopSequence: 2, arrivalTime: '14:14:00' },
+						{ stopId: 20, stopSequence: 3, arrivalTime: '14:15:00' },
+					],
+				},
+				// Slower Line 13 departing earlier (14:03) but arriving later (14:18 + 3m walk = 14:21)
+				{
+					tripId: 'slow-13',
+					routeId: 13,
+					oraArrivoEffettivaAFermataSelezionata: '2026-09-28T14:03:00+02:00',
+					oraArrivoProgrammataAFermataSelezionata: '2026-09-28T14:03:00+02:00',
+					stopNext: 10,
+					lastSequenceDetection: 1,
+					delay: null,
+					lastEventRecivedAt: '',
+					tripHeadsign: 'Povo',
+					stopTimes: [
+						{ stopId: 10, stopSequence: 1, arrivalTime: '14:03:00' },
+						{ stopId: 21, stopSequence: 2, arrivalTime: '14:18:00' },
+					],
+				},
+				// Wrong-direction trip (Povo stop appears BEFORE boarding stop 10) -> must be excluded
+				{
+					tripId: 'reverse-5',
+					routeId: 5,
+					oraArrivoEffettivaAFermataSelezionata: '2026-09-28T14:04:00+02:00',
+					oraArrivoProgrammataAFermataSelezionata: '2026-09-28T14:04:00+02:00',
+					stopNext: 10,
+					lastSequenceDetection: 2,
+					delay: 0,
+					lastEventRecivedAt: '2026-09-28T13:59:30+02:00',
+					tripHeadsign: 'Stazione FS',
+					stopTimes: [
+						{ stopId: 20, stopSequence: 1, arrivalTime: '13:54:00' },
+						{ stopId: 10, stopSequence: 2, arrivalTime: '14:04:00' },
+					],
+				},
+			],
+			11: [
+				// Missed bus: leaves in 1 min from stop 4 min walk away -> must be excluded
+				{
+					tripId: 'missed-5',
+					routeId: 5,
+					oraArrivoEffettivaAFermataSelezionata: '2026-09-28T14:01:00+02:00',
+					oraArrivoProgrammataAFermataSelezionata: '2026-09-28T14:01:00+02:00',
+					stopNext: 11,
+					lastSequenceDetection: 1,
+					delay: 0,
+					lastEventRecivedAt: '2026-09-28T13:59:30+02:00',
+					tripHeadsign: 'Povo',
+					stopTimes: [
+						{ stopId: 11, stopSequence: 1, arrivalTime: '14:01:00' },
+						{ stopId: 20, stopSequence: 2, arrivalTime: '14:10:00' },
+					],
+				},
+			],
+		};
+
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) => {
+				if (url.includes('/stops')) return Response.json(stops);
+				if (url.includes('/routes')) return Response.json(routes);
+				const sid = Number(new URL(url).searchParams.get('stopId'));
+				return Response.json(tripsByStop[sid] ?? []);
+			}),
+		);
+
+		const { planTripsToHub } = await import('./bus.js');
+		const plan = await planTripsToHub('povo', { latitude: 46.068, longitude: 11.127 });
+		expect(plan.hub.stops.map((s) => s.code)).toEqual(['25055', '25050']);
+		// Line 5 (arrives 14:15 at Polo Scientifico Est) beats Line 13 (departs earlier at 14:03, arrives 14:21);
+		// reverse-5 and missed-5 are excluded.
+		expect(plan.options.map((o) => o.routeName)).toEqual(['5', '13']);
+		expect(plan.options[0].dropStop.code).toBe('25055');
+		expect(plan.options[0].arrivalTime).toBe('14:15');
+		expect(plan.options[1].arrivalTime).toBe('14:20');
+		expect(plan.boardStops).toHaveLength(1);
+	});
+});

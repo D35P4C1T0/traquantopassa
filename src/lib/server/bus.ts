@@ -1,8 +1,16 @@
 import * as env from '$app/env/private';
 import { error } from '@sveltejs/kit';
+import { distance } from '#lib/location-helpers.js';
 import * as logger from '#lib/logger.js';
 import type { Coordinates, Route, Stop, StopGroup, StopGroupDetails, Trip } from '#lib/types.js';
-import { customSlugs, customStopNames, getStationForStop, stopsRankingFallback } from './data.js';
+import {
+	customSlugs,
+	customStopNames,
+	destinationHubs,
+	getStationForStop,
+	stopsRankingFallback,
+	type DestinationHub,
+} from './data.js';
 import {
 	arrayOf,
 	elapsed,
@@ -85,9 +93,69 @@ type RouteTripRaw = {
 };
 
 type StoredTrip = Omit<Trip, 'minutes' | 'isOutdated' | 'lastUpdatedTimestamp'> & {
+	routeId: number;
 	expectedAt: number;
 	lastLiveAt: number | null;
+	stopIds: number[];
+	arrivalSeconds: number[];
 };
+
+export interface HubStopRef {
+	id: string;
+	code: string;
+	slug: string;
+	name: string;
+	lat: number;
+	lng: number;
+	distanceM: number;
+	walkMinutes: number;
+}
+
+export interface HubSummary {
+	id: string;
+	name: string;
+	shortName: string;
+	subtitle: string;
+	kind: 'station' | 'uni';
+	lat: number;
+	lng: number;
+	stopIds: string[];
+	stops: HubStopRef[];
+}
+
+export interface GoOption {
+	id: string;
+	routeId: number;
+	routeName: string;
+	routeColor: string;
+	destination: string;
+	boardStop: HubStopRef;
+	dropStop: HubStopRef;
+	departureMinutes: number;
+	departureTime: string;
+	arrivalAtStopTime: string;
+	arrivalTime: string;
+	arrivalAtHubMs: number;
+	totalMinutes: number;
+	rideMinutes: number;
+	delay: number | null;
+	live: boolean;
+	stale: boolean;
+	path: [number, number][];
+}
+
+export interface GoPlan {
+	hub: HubSummary;
+	origin: { lat: number; lng: number };
+	boardStops: (HubStopRef & {
+		rank: number;
+		bestArrivalTime: string;
+		bestLine: string;
+		bestColor: string;
+	})[];
+	options: GoOption[];
+	updatedAt: number;
+}
 
 const romeHmFmt = new Intl.DateTimeFormat('it-IT', {
 	timeZone: 'Europe/Rome',
@@ -315,6 +383,7 @@ export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: nu
 		seen.add(id);
 		trips.push({
 			id,
+			routeId: route.id,
 			routeName: route.name,
 			routeColor: route.color,
 			destination: raw.tripHeadsign,
@@ -328,6 +397,8 @@ export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: nu
 			vehicleId: int(raw.matricolaBus, 0) ? String(raw.matricolaBus) : null,
 			userStopSequenceNumber: isEnd ? end.stopSequence : userStop.stopSequence,
 			isEndOfRouteForUser: isEnd,
+			stopIds: raw.stopTimes.map((s) => s.stopId),
+			arrivalSeconds: raw.stopTimes.map((s) => hmsToSeconds(s.arrivalTime)),
 			stopTimes: raw.stopTimes.map((s) => ({
 				name: getStopName(s.stopId) || `Fermata ${s.stopId}`,
 				time: s.arrivalTime.slice(0, 5),
@@ -349,23 +420,44 @@ export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: nu
 	return { trips: visible, partial };
 }
 
+async function getStoredTrips(stop: Stop, routes: Route[]) {
+	return tripsCache.get(String(stop.id), async () => ({
+		name: directions[stop.code.slice(-1)] ?? '',
+		...mapApiTrips(await fetchTrips(stop.id, 16), routes, stop.id),
+	}));
+}
+
 export async function getTrips(stop: Stop) {
 	const metadata = await getRoutesResource();
-	const res = await tripsCache.get(String(stop.id), async () => ({
-		name: directions[stop.code.slice(-1)] ?? '',
-		...mapApiTrips(await fetchTrips(stop.id, 16), metadata.value, stop.id),
-	}));
+	const res = await getStoredTrips(stop, metadata.value);
 	const now = Date.now();
 	return {
 		...res,
 		value: {
 			name: res.value.name,
-			trips: res.value.trips.map(({ expectedAt, lastLiveAt, ...t }) => ({
-				...t,
-				minutes: Math.max(0, Math.ceil((expectedAt - now) / 60_000)),
-				lastUpdatedTimestamp: lastLiveAt,
-				isOutdated: lastLiveAt !== null && now - lastLiveAt > 300_000,
-			})),
+			trips: res.value.trips.map((stored) => {
+				const { expectedAt, lastLiveAt, ...rest } = stored;
+				// Strip internal routing arrays from the public Trip payload.
+				const t: Omit<Trip, 'minutes' | 'isOutdated' | 'lastUpdatedTimestamp'> = {
+					id: rest.id,
+					routeName: rest.routeName,
+					routeColor: rest.routeColor,
+					destination: rest.destination,
+					expectedTime: rest.expectedTime,
+					vehicleId: rest.vehicleId,
+					delay: rest.delay,
+					currentStopSequenceNumber: rest.currentStopSequenceNumber,
+					userStopSequenceNumber: rest.userStopSequenceNumber,
+					isEndOfRouteForUser: rest.isEndOfRouteForUser,
+					stopTimes: rest.stopTimes,
+				};
+				return {
+					...t,
+					minutes: Math.max(0, Math.ceil((expectedAt - now) / 60_000)),
+					lastUpdatedTimestamp: lastLiveAt,
+					isOutdated: lastLiveAt !== null && now - lastLiveAt > 300_000,
+				};
+			}),
 		},
 		partial: res.value.partial,
 		metadataStale: metadata.stale,
@@ -559,5 +651,232 @@ export async function getRouteLive(routeId: number): Promise<RouteLive> {
 		nextDeparture,
 		updatedAt: res.cachedAt.getTime(),
 		stale: res.stale,
+	};
+}
+
+const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
+const walkMinutesFor = (meters: number) => (meters < 45 ? 0 : Math.max(1, Math.round(meters / 75)));
+
+function resolveHubStops(hub: DestinationHub, groups: StopGroup[]) {
+	const ranked = groups
+		.map((g) => ({ g, d: Math.round(distance(hub.coordinates, g.coordinates)) }))
+		.sort((a, b) => a.d - b.d);
+	let picked = ranked.filter((x) => x.d <= hub.radiusM).slice(0, hub.maxStops);
+	if (!picked.length) picked = ranked.filter((x) => x.d <= 2_000).slice(0, 2);
+	return picked.map(({ g, d }) => ({
+		group: g,
+		ref: {
+			id: 'bus:' + g.code,
+			code: g.code,
+			slug: g.slugs[0],
+			name: g.name,
+			lat: round5(g.coordinates.latitude),
+			lng: round5(g.coordinates.longitude),
+			distanceM: d,
+			walkMinutes: walkMinutesFor(d),
+		} satisfies HubStopRef,
+	}));
+}
+
+export function getHubSummaries(groups: StopGroup[]): HubSummary[] {
+	return destinationHubs.map((hub) => {
+		const resolved = resolveHubStops(hub, groups);
+		return {
+			id: hub.id,
+			name: hub.name,
+			shortName: hub.shortName,
+			subtitle: hub.subtitle,
+			kind: hub.kind,
+			lat: round5(hub.coordinates.latitude),
+			lng: round5(hub.coordinates.longitude),
+			stopIds: resolved.map((x) => x.ref.id),
+			stops: resolved.map((x) => x.ref),
+		};
+	});
+}
+
+export async function planTripsToHub(hubId: string, origin: Coordinates): Promise<GoPlan> {
+	const hub = destinationHubs.find((h) => h.id === hubId);
+	if (!hub) error(404);
+	const [groupsRes, routesRes] = await Promise.all([
+		getStopGroupsResource(),
+		getRoutesResource(),
+	]).catch(unavailable('Error fetching transit metadata for destination'));
+
+	const groups = groupsRes.value;
+	const routes = routesRes.value;
+	const destEntries = resolveHubStops(hub, groups);
+	const hubSummary: HubSummary = {
+		id: hub.id,
+		name: hub.name,
+		shortName: hub.shortName,
+		subtitle: hub.subtitle,
+		kind: hub.kind,
+		lat: round5(hub.coordinates.latitude),
+		lng: round5(hub.coordinates.longitude),
+		stopIds: destEntries.map((x) => x.ref.id),
+		stops: destEntries.map((x) => x.ref),
+	};
+
+	const destCodes = new Set(destEntries.map((x) => x.group.code));
+	const destRoutes = new Set<number>();
+	const destByStopId = new Map<number, HubStopRef>();
+	for (const { group, ref } of destEntries) {
+		for (const rid of group.routeIds) destRoutes.add(rid);
+		for (const s of group.stops) destByStopId.set(s.id, ref);
+	}
+
+	const originCandidates = groups
+		.filter((g) => {
+			if (destCodes.has(g.code)) return false;
+			for (const rid of g.routeIds) if (destRoutes.has(rid)) return true;
+			return false;
+		})
+		.map((g) => {
+			const d = Math.round(distance(origin, g.coordinates));
+			return {
+				group: g,
+				ref: {
+					id: 'bus:' + g.code,
+					code: g.code,
+					slug: g.slugs[0],
+					name: g.name,
+					lat: round5(g.coordinates.latitude),
+					lng: round5(g.coordinates.longitude),
+					distanceM: d,
+					walkMinutes: walkMinutesFor(d),
+				} satisfies HubStopRef,
+			};
+		})
+		.filter((x) => x.ref.distanceM <= 1_400)
+		.sort((a, b) => a.ref.distanceM - b.ref.distanceM)
+		.slice(0, 8);
+
+	const platformTasks: { boardRef: HubStopRef; stop: Stop }[] = [];
+	for (const { group, ref } of originCandidates) {
+		for (const stop of group.stops) {
+			if (platformTasks.length < 16) platformTasks.push({ boardRef: ref, stop });
+		}
+	}
+
+	const fetched = await Promise.allSettled(
+		platformTasks.map(async ({ boardRef, stop }) => ({
+			boardRef,
+			stop,
+			res: await getStoredTrips(stop, routes),
+		})),
+	);
+
+	const now = Date.now();
+	const rawOptions: GoOption[] = [];
+	for (const item of fetched) {
+		if (item.status !== 'fulfilled') continue;
+		const { boardRef, stop, res } = item.value;
+		for (const trip of res.value.trips) {
+			if (!destRoutes.has(trip.routeId)) continue;
+			const waitMs = trip.expectedAt - now;
+			// Require the user to be able to reach the boarding stop before departure (45s brisk-walk margin).
+			if (waitMs < boardRef.walkMinutes * 60_000 - 45_000) continue;
+
+			const boardIdx =
+				trip.stopIds[trip.userStopSequenceNumber - 1] === stop.id
+					? trip.userStopSequenceNumber - 1
+					: trip.stopIds.indexOf(stop.id);
+			if (boardIdx < 0) continue;
+
+			let bestDestIdx = -1;
+			let bestDrop: HubStopRef | null = null;
+			let bestArrivalStopMs = Infinity;
+			let bestArrivalHubMs = Infinity;
+
+			for (let j = boardIdx + 1; j < trip.stopIds.length; j++) {
+				const dropRef = destByStopId.get(trip.stopIds[j]);
+				if (!dropRef) continue;
+				let rideSec = trip.arrivalSeconds[j] - trip.arrivalSeconds[boardIdx];
+				if (rideSec < 0) rideSec += 86_400;
+				// Ignore anomalous >2h urban wraparound.
+				if (rideSec > 7_200) continue;
+				const arrivalStopMs = trip.expectedAt + rideSec * 1_000;
+				const arrivalHubMs = arrivalStopMs + dropRef.walkMinutes * 60_000;
+				if (arrivalHubMs < bestArrivalHubMs) {
+					bestDestIdx = j;
+					bestDrop = dropRef;
+					bestArrivalStopMs = arrivalStopMs;
+					bestArrivalHubMs = arrivalHubMs;
+				}
+			}
+			if (!bestDrop || bestDestIdx < 0) continue;
+
+			const path: [number, number][] = [];
+			for (let k = boardIdx; k <= bestDestIdx; k++) {
+				const coord = stopToGroup[trip.stopIds[k]]?.coordinates;
+				if (!coord) continue;
+				const pt: [number, number] = [round5(coord.longitude), round5(coord.latitude)];
+				const prev = path.at(-1);
+				if (!prev || prev[0] !== pt[0] || prev[1] !== pt[1]) path.push(pt);
+			}
+
+			const live = trip.delay !== null;
+			const stale = res.stale || (trip.lastLiveAt !== null && now - trip.lastLiveAt > 300_000);
+			rawOptions.push({
+				id: `${trip.id}:${boardRef.code}:${bestDrop.code}`,
+				routeId: trip.routeId,
+				routeName: trip.routeName,
+				routeColor: trip.routeColor,
+				destination: trip.destination,
+				boardStop: boardRef,
+				dropStop: bestDrop,
+				departureMinutes: Math.max(0, Math.ceil(waitMs / 60_000)),
+				departureTime: trip.expectedTime,
+				arrivalAtStopTime: romeHmFmt.format(bestArrivalStopMs),
+				arrivalTime: romeHmFmt.format(bestArrivalHubMs),
+				arrivalAtHubMs: bestArrivalHubMs,
+				totalMinutes: Math.max(1, Math.ceil((bestArrivalHubMs - now) / 60_000)),
+				rideMinutes: Math.max(1, Math.round((bestArrivalStopMs - trip.expectedAt) / 60_000)),
+				delay: trip.delay,
+				live,
+				stale,
+				path,
+			});
+		}
+	}
+
+	rawOptions.sort(
+		(a, b) =>
+			a.arrivalAtHubMs - b.arrivalAtHubMs ||
+			a.totalMinutes - b.totalMinutes ||
+			a.boardStop.walkMinutes - b.boardStop.walkMinutes,
+	);
+
+	const dedup = new Map<string, GoOption>();
+	for (const opt of rawOptions) {
+		// One entry per physical bus arrival (sort order keeps the earliest arrival / shortest walk).
+		const tripKey = `${opt.routeName}:${opt.dropStop.code}:${opt.arrivalAtStopTime}`;
+		if (!dedup.has(tripKey)) dedup.set(tripKey, opt);
+	}
+	const options = [...dedup.values()].slice(0, 8);
+
+	const boardByCode = new Map<
+		string,
+		HubStopRef & { rank: number; bestArrivalTime: string; bestLine: string; bestColor: string }
+	>();
+	for (const opt of options) {
+		if (!boardByCode.has(opt.boardStop.code)) {
+			boardByCode.set(opt.boardStop.code, {
+				...opt.boardStop,
+				rank: boardByCode.size + 1,
+				bestArrivalTime: opt.arrivalTime,
+				bestLine: opt.routeName,
+				bestColor: opt.routeColor,
+			});
+		}
+	}
+
+	return {
+		hub: hubSummary,
+		origin: { lat: round5(origin.latitude), lng: round5(origin.longitude) },
+		boardStops: [...boardByCode.values()],
+		options,
+		updatedAt: now,
 	};
 }

@@ -3,13 +3,24 @@
 	import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { ArrowLeft, BusFront, ChevronRight, Locate, TrainFront, X } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		BusFront,
+		ChevronRight,
+		Compass,
+		Footprints,
+		GraduationCap,
+		Locate,
+		RefreshCw,
+		TrainFront,
+		X,
+	} from '@lucide/svelte';
 	import type { GeoJSONSource, GeolocateControl, Map as MapLibreMap, Marker } from 'maplibre-gl';
 	import Button from '#lib/components/Button.svelte';
 	import { timeAgo } from '#lib/clock.svelte.js';
 	import { fetchBoard } from '#lib/refresh.js';
 	import { isGeolocationGranted } from '#lib/location-helpers.js';
-	import type { LiveBus, RouteLive } from '#lib/server/bus.js';
+	import type { GoPlan, LiveBus, RouteLive } from '#lib/server/bus.js';
 	import type { StationDetails, StopGroupDetails, Train, Trip } from '#lib/types.js';
 
 	type MapStop = (typeof data.stops)[number];
@@ -18,6 +29,14 @@
 	let { data } = $props();
 	let container: HTMLDivElement;
 	let modeFilter = $state<'bus' | 'train' | null>(null);
+	let goMode = $state(false);
+	let selectedHubId = $state<string | null>(null);
+	let goPlan = $state<GoPlan | null>(null);
+	let loadingGo = $state(false);
+	let selectedOptionId = $state<string | null>(null);
+	let userPos = $state<{ lat: number; lng: number } | null>(null);
+	let goOrigin = $state<{ lat: number; lng: number; gps: boolean } | null>(null);
+	let mapMovedSincePlan = $state(false);
 	let selectedLineId = $state<number | null>(null);
 	let selectedId = $state<string | null>(null);
 	let selectedBus = $state<LiveBus | null>(null);
@@ -46,50 +65,166 @@
 
 	const stopById = $derived(new Map(data.stops.map((s) => [s.id, s])));
 	const lineById = $derived(new Map(data.lines.map((l) => [l.id, l])));
+	const hubById = $derived(new Map(data.hubs.map((h) => [h.id, h])));
 	const activeLine = $derived(
 		selectedLineId === null ? null : (lineById.get(selectedLineId) ?? null),
 	);
-	const visibleStops = $derived(
-		data.stops.filter((s) => {
+	const selectedHub = $derived(selectedHubId ? (hubById.get(selectedHubId) ?? null) : null);
+	const selectedOption = $derived(
+		goMode && goPlan?.options.length
+			? ((selectedOptionId ? goPlan.options.find((o) => o.id === selectedOptionId) : undefined) ??
+					goPlan.options[0])
+			: null,
+	);
+	const trackedLine = $derived(
+		goMode ? (selectedOption ? (lineById.get(selectedOption.routeId) ?? null) : null) : activeLine,
+	);
+	const allHubStopColors = $derived.by(() => {
+		const mapColors: Record<string, string> = {};
+		for (const h of data.hubs) {
+			const c = h.kind === 'station' ? '#ffb900' : '#a78bfa';
+			for (const sid of h.stopIds) mapColors[sid] = c;
+		}
+		return mapColors;
+	});
+	const visibleStops = $derived.by(() => {
+		if (goMode) {
+			if (selectedHub) {
+				const destIds = new Set(selectedHub.stopIds);
+				const boardIds = new Set(goPlan?.boardStops.map((b) => b.id) ?? []);
+				return data.stops.filter((s) => destIds.has(s.id) || boardIds.has(s.id));
+			}
+			return data.stops.filter((s) => s.id in allHubStopColors);
+		}
+		return data.stops.filter((s) => {
 			if (activeLine) return !s.train && s.routes.includes(activeLine.id);
 			if (modeFilter === 'train') return s.train;
 			if (modeFilter === 'bus') return !s.train;
 			return true;
-		}),
-	);
+		});
+	});
 	const selected = $derived(selectedId ? (stopById.get(selectedId) ?? null) : null);
 	const selectedLines = $derived(
 		selected ? selected.routes.map((id) => lineById.get(id)).filter((l) => l !== undefined) : [],
 	);
 
-	const geojson = $derived({
-		type: 'FeatureCollection' as const,
-		features: visibleStops.map((s) => ({
-			type: 'Feature' as const,
-			geometry: { type: 'Point' as const, coordinates: [s.lng, s.lat] },
-			properties: {
-				id: s.id,
-				name: s.name,
-				train: s.train,
-				color: activeLine ? activeLine.color : s.train ? '#ffb900' : '#46ecd5',
-				stroke: activeLine ? '#f8fafc' : '#182030',
-			},
-		})),
+	const geojson = $derived.by(() => {
+		const boardById = goMode ? new Map((goPlan?.boardStops ?? []).map((b) => [b.id, b])) : null;
+		const destIds = goMode && selectedHub ? new Set(selectedHub.stopIds) : null;
+		return {
+			type: 'FeatureCollection' as const,
+			features: visibleStops.map((s) => {
+				let color = activeLine ? activeLine.color : s.train ? '#ffb900' : '#46ecd5';
+				let stroke = activeLine ? '#f8fafc' : '#182030';
+				let label = s.name;
+				if (goMode) {
+					if (selectedHub) {
+						const board = boardById?.get(s.id);
+						if (board) {
+							const isChosen = selectedOption?.boardStop.id === s.id;
+							color = isChosen ? (selectedOption?.routeColor ?? board.bestColor) : '#46ecd5';
+							stroke = isChosen ? '#ffffff' : '#182030';
+							label = `${board.rank} · ${s.name}`;
+						} else if (destIds?.has(s.id)) {
+							const isDrop = selectedOption?.dropStop.id === s.id;
+							color = isDrop
+								? (selectedOption?.routeColor ?? '#a78bfa')
+								: selectedHub.kind === 'station'
+									? '#ffb900'
+									: '#a78bfa';
+							stroke = isDrop ? '#ffffff' : '#182030';
+						}
+					} else {
+						color = allHubStopColors[s.id] ?? '#a78bfa';
+					}
+				}
+				return {
+					type: 'Feature' as const,
+					geometry: { type: 'Point' as const, coordinates: [s.lng, s.lat] },
+					properties: {
+						id: s.id,
+						name: label,
+						train: s.train,
+						color,
+						stroke,
+					},
+				};
+			}),
+		};
 	});
 
 	const traceGeojson = $derived({
 		type: 'FeatureCollection' as const,
 		features:
-			activeLine && routeLive?.routeId === activeLine.id
-				? routeLive.paths.map((coordinates) => ({
-						type: 'Feature' as const,
-						geometry: { type: 'LineString' as const, coordinates },
-						properties: { color: activeLine.color },
-					}))
-				: [],
+			goMode && selectedOption && selectedOption.path.length > 1
+				? [
+						{
+							type: 'Feature' as const,
+							geometry: { type: 'LineString' as const, coordinates: selectedOption.path },
+							properties: { color: selectedOption.routeColor },
+						},
+					]
+				: !goMode && activeLine && routeLive?.routeId === activeLine.id
+					? routeLive.paths.map((coordinates) => ({
+							type: 'Feature' as const,
+							geometry: { type: 'LineString' as const, coordinates },
+							properties: { color: activeLine.color },
+						}))
+					: [],
+	});
+
+	const walkGeojson = $derived.by(() => {
+		if (!goMode || !goPlan || !selectedOption) {
+			return { type: 'FeatureCollection' as const, features: [] };
+		}
+		const features = [
+			{
+				type: 'Feature' as const,
+				geometry: {
+					type: 'LineString' as const,
+					coordinates: [
+						[goPlan.origin.lng, goPlan.origin.lat],
+						[selectedOption.boardStop.lng, selectedOption.boardStop.lat],
+					],
+				},
+				properties: { color: '#7dd3fc' },
+			},
+			{
+				type: 'Feature' as const,
+				geometry: {
+					type: 'LineString' as const,
+					coordinates: [
+						[selectedOption.dropStop.lng, selectedOption.dropStop.lat],
+						[goPlan.hub.lng, goPlan.hub.lat],
+					],
+				},
+				properties: { color: goPlan.hub.kind === 'station' ? '#ffb900' : '#c4b5fd' },
+			},
+		];
+		return { type: 'FeatureCollection' as const, features };
+	});
+
+	const hubsGeojson = $derived({
+		type: 'FeatureCollection' as const,
+		features: goMode
+			? (selectedHub ? [selectedHub] : data.hubs).map((h) => ({
+					type: 'Feature' as const,
+					geometry: { type: 'Point' as const, coordinates: [h.lng, h.lat] },
+					properties: {
+						id: h.id,
+						name: h.shortName,
+						color: h.kind === 'station' ? '#ffb900' : '#8b5cf6',
+						labelColor: h.kind === 'station' ? '#fde68a' : '#ede9fe',
+					},
+				}))
+			: [],
 	});
 
 	function toggleMode(mode: 'bus' | 'train') {
+		goMode = false;
+		selectedHubId = null;
+		goPlan = null;
+		selectedOptionId = null;
 		modeFilter = modeFilter === mode ? null : mode;
 		if (modeFilter === 'train') {
 			selectedLineId = null;
@@ -97,7 +232,49 @@
 		}
 	}
 
+	function enterGoMode() {
+		if (goMode) {
+			goMode = false;
+			selectedHubId = null;
+			goPlan = null;
+			selectedOptionId = null;
+			return;
+		}
+		goMode = true;
+		modeFilter = null;
+		selectedLineId = null;
+		selectedId = null;
+		selectedBus = null;
+		selectedHubId = null;
+		goPlan = null;
+		selectedOptionId = null;
+	}
+
+	function selectHub(id: string) {
+		selectedHubId = id;
+		selectedId = null;
+		selectedBus = null;
+		selectedOptionId = null;
+		mapMovedSincePlan = false;
+		if (userPos) {
+			goOrigin = { lat: userPos.lat, lng: userPos.lng, gps: true };
+		} else {
+			const c = map?.getCenter();
+			goOrigin = { lat: c?.lat ?? 46.071756, lng: c?.lng ?? 11.119511, gps: false };
+		}
+	}
+
+	function clearHub() {
+		selectedHubId = null;
+		goPlan = null;
+		selectedOptionId = null;
+		selectedBus = null;
+		mapMovedSincePlan = false;
+	}
+
 	function toggleLine(id: number) {
+		goMode = false;
+		selectedHubId = null;
 		selectedBus = null;
 		if (selectedLineId === id) {
 			selectedLineId = null;
@@ -117,6 +294,18 @@
 		const source =
 			map && ready ? (map.getSource('route-trace') as GeoJSONSource | undefined) : undefined;
 		source?.setData(traceGeojson);
+	}
+
+	function syncWalk() {
+		const source =
+			map && ready ? (map.getSource('go-walk') as GeoJSONSource | undefined) : undefined;
+		source?.setData(walkGeojson);
+	}
+
+	function syncHubs() {
+		const source =
+			map && ready ? (map.getSource('go-hubs') as GeoJSONSource | undefined) : undefined;
+		source?.setData(hubsGeojson);
 	}
 
 	function syncBusArrows() {
@@ -144,7 +333,7 @@
 	}
 
 	function syncBusMarkers() {
-		if (!maplibregl || !map || !ready || !activeLine || routeLive?.routeId !== activeLine.id) {
+		if (!maplibregl || !map || !ready || !trackedLine || routeLive?.routeId !== trackedLine.id) {
 			clearBusMarkers();
 			return;
 		}
@@ -158,8 +347,8 @@
 				existing.bus = bus;
 				existing.marker.setLngLat([bus.lng, bus.lat]);
 				existing.el.dataset.selected = selectedBus?.id === bus.id ? '1' : '';
-				existing.el.style.setProperty('--bus-color', activeLine.color);
-				existing.badge.textContent = activeLine.name;
+				existing.el.style.setProperty('--bus-color', trackedLine.color);
+				existing.badge.textContent = trackedLine.name;
 				existing.dot.className = `tqp-bus-dot ${bus.stale ? 'bg-amber-400' : 'bg-sky-400'}`;
 				if (deg !== existing.lastDeg) {
 					existing.lastDeg = deg;
@@ -173,9 +362,9 @@
 			el.dataset.selected = selectedBus?.id === bus.id ? '1' : '';
 			el.setAttribute(
 				'aria-label',
-				`Bus ${bus.vehicleId ?? activeLine.name} verso ${bus.headsign}`,
+				`Bus ${bus.vehicleId ?? trackedLine.name} verso ${bus.headsign}`,
 			);
-			el.style.setProperty('--bus-color', activeLine.color);
+			el.style.setProperty('--bus-color', trackedLine.color);
 
 			const arrow = document.createElement('span');
 			arrow.className = 'tqp-bus-arrow';
@@ -183,7 +372,7 @@
 
 			const badge = document.createElement('span');
 			badge.className = 'tqp-bus-pill';
-			badge.textContent = activeLine.name;
+			badge.textContent = trackedLine.name;
 
 			const dot = document.createElement('span');
 			dot.className = `tqp-bus-dot ${bus.stale ? 'bg-amber-400' : 'bg-sky-400'}`;
@@ -211,7 +400,24 @@
 
 	function syncSelected() {
 		if (!map || !ready) return;
-		map.setFilter('stops-selected', ['==', ['get', 'id'], selectedId ?? '']);
+		const highlightId = goMode ? (selectedOption?.boardStop.id ?? '') : (selectedId ?? '');
+		map.setFilter('stops-selected', ['==', ['get', 'id'], highlightId]);
+	}
+
+	function fitOptionBounds(plan: GoPlan, opt = selectedOption) {
+		if (!map || !maplibregl || !ready) return;
+		const bounds = new maplibregl.LngLatBounds();
+		bounds.extend([plan.origin.lng, plan.origin.lat]);
+		bounds.extend([plan.hub.lng, plan.hub.lat]);
+		if (opt) {
+			bounds.extend([opt.boardStop.lng, opt.boardStop.lat]);
+			bounds.extend([opt.dropStop.lng, opt.dropStop.lat]);
+		}
+		map.fitBounds(bounds, {
+			padding: { top: 120, bottom: 320, left: 48, right: 48 },
+			maxZoom: 15.2,
+			duration: 420,
+		});
 	}
 
 	$effect(() => {
@@ -225,12 +431,22 @@
 	});
 
 	$effect(() => {
-		void [activeLine, routeLive];
+		void walkGeojson;
+		syncWalk();
+	});
+
+	$effect(() => {
+		void hubsGeojson;
+		syncHubs();
+	});
+
+	$effect(() => {
+		void [trackedLine, routeLive];
 		syncBusMarkers();
 	});
 
 	$effect(() => {
-		void selectedId;
+		void [selectedId, goMode, selectedOption];
 		syncSelected();
 	});
 
@@ -243,6 +459,7 @@
 		m < 60 ? `${m}′` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
 
 	const progressBar = $derived.by(() => {
+		if (goMode) return null;
 		const fmtDelay = (d: number) => (d === 0 ? 'In orario' : d > 0 ? `+${d}′` : `${d}′`);
 		const bus =
 			selectedBus ??
@@ -350,7 +567,50 @@
 	});
 
 	$effect(() => {
-		const line = activeLine;
+		const hub = selectedHub;
+		const origin = goOrigin;
+		if (!goMode || !hub || !origin) {
+			goPlan = null;
+			loadingGo = false;
+			return;
+		}
+		let cancelled = false;
+		const load = async (fit = false) => {
+			try {
+				const url = `${resolve('/api/go/[hub]', { hub: hub.id })}?lat=${origin.lat}&lng=${origin.lng}`;
+				const res = await fetch(url);
+				if (!res.ok || cancelled) return;
+				const next = (await res.json()) as GoPlan;
+				if (cancelled) return;
+				goPlan = next;
+				if (selectedOptionId && !next.options.some((o) => o.id === selectedOptionId)) {
+					selectedOptionId = null;
+				}
+				if (fit) fitOptionBounds(next, next.options[0] ?? null);
+			} catch {
+				// Keep previous plan on transient fetch errors.
+			} finally {
+				if (!cancelled) loadingGo = false;
+			}
+		};
+		loadingGo = true;
+		void load(true);
+		const interval = setInterval(() => {
+			if (document.visibilityState === 'visible') void load(false);
+		}, 25_000);
+		const onVisible = () => {
+			if (document.visibilityState === 'visible') void load(false);
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		return () => {
+			cancelled = true;
+			clearInterval(interval);
+			document.removeEventListener('visibilitychange', onVisible);
+		};
+	});
+
+	$effect(() => {
+		const line = trackedLine;
 		if (!line) {
 			routeLive = null;
 			loadingRoute = false;
@@ -417,12 +677,36 @@
 						? 'Consenti l’accesso alla posizione nelle impostazioni del browser.'
 						: 'Posizione non disponibile.';
 			});
-			geo.on('geolocate', () => (locationError = ''));
+			geo.on('geolocate', (e) => {
+				locationError = '';
+				const coords = (e as { coords?: { latitude: number; longitude: number } }).coords;
+				if (coords) {
+					userPos = { lat: coords.latitude, lng: coords.longitude };
+					if (goMode && selectedHubId) {
+						goOrigin = { lat: coords.latitude, lng: coords.longitude, gps: true };
+						mapMovedSincePlan = false;
+					}
+				}
+			});
 			instance.addControl(geo, 'bottom-left');
 			geolocate = geo;
 
 			instance.on('load', async () => {
 				if (cancelled) return;
+				instance.addSource('go-walk', { type: 'geojson', data: walkGeojson });
+				instance.addLayer({
+					id: 'go-walk',
+					type: 'line',
+					source: 'go-walk',
+					layout: { 'line-cap': 'round', 'line-join': 'round' },
+					paint: {
+						'line-color': ['get', 'color'],
+						'line-width': 3,
+						'line-dasharray': [2, 2],
+						'line-opacity': 0.9,
+					},
+				});
+
 				instance.addSource('route-trace', { type: 'geojson', data: traceGeojson });
 				instance.addLayer({
 					id: 'route-trace-casing',
@@ -493,7 +777,47 @@
 					},
 				});
 
-				for (const layer of ['stops-dots', 'stops-labels']) {
+				instance.addSource('go-hubs', { type: 'geojson', data: hubsGeojson });
+				instance.addLayer({
+					id: 'go-hubs-halo',
+					type: 'circle',
+					source: 'go-hubs',
+					paint: {
+						'circle-radius': 18,
+						'circle-color': ['get', 'color'],
+						'circle-opacity': 0.25,
+					},
+				});
+				instance.addLayer({
+					id: 'go-hubs-dots',
+					type: 'circle',
+					source: 'go-hubs',
+					paint: {
+						'circle-radius': 9,
+						'circle-color': ['get', 'color'],
+						'circle-stroke-color': '#ffffff',
+						'circle-stroke-width': 2.5,
+					},
+				});
+				instance.addLayer({
+					id: 'go-hubs-labels',
+					type: 'symbol',
+					source: 'go-hubs',
+					layout: {
+						'text-field': ['get', 'name'],
+						'text-font': ['Noto Sans Regular'],
+						'text-size': 13,
+						'text-offset': [0, 1.35],
+						'text-anchor': 'top',
+					},
+					paint: {
+						'text-color': ['get', 'labelColor'],
+						'text-halo-color': '#182030',
+						'text-halo-width': 2,
+					},
+				});
+
+				for (const layer of ['stops-dots', 'stops-labels', 'go-hubs-dots', 'go-hubs-labels']) {
 					instance.on('mouseenter', layer, () => {
 						instance.getCanvas().style.cursor = 'pointer';
 					});
@@ -502,8 +826,28 @@
 					});
 				}
 
+				instance.on('dragend', () => {
+					if (goMode && selectedHubId && !goOrigin?.gps) mapMovedSincePlan = true;
+				});
+
 				instance.on('click', (e) => {
 					const pad = 20;
+					if (goMode) {
+						const hubHits = instance.queryRenderedFeatures(
+							[
+								[e.point.x - pad, e.point.y - pad],
+								[e.point.x + pad, e.point.y + pad],
+							],
+							{ layers: ['go-hubs-dots', 'go-hubs-labels'] },
+						);
+						if (hubHits.length) {
+							const hid = String(hubHits[0].properties?.id ?? '');
+							if (hubById.has(hid)) {
+								selectHub(hid);
+								return;
+							}
+						}
+					}
 					const hits = instance.queryRenderedFeatures(
 						[
 							[e.point.x - pad, e.point.y - pad],
@@ -530,6 +874,15 @@
 					if (best.geometry.type !== 'Point') return;
 					const [lng, lat] = best.geometry.coordinates;
 					const id = String(best.properties?.id ?? '');
+					if (goMode && goPlan) {
+						const matchingOpt = goPlan.options.find((o) => o.boardStop.id === id);
+						if (matchingOpt) {
+							selectedBus = null;
+							selectedOptionId = matchingOpt.id;
+							fitOptionBounds(goPlan, matchingOpt);
+							return;
+						}
+					}
 					const stop: MapStop | undefined = stopById.get(id);
 					if (!stop) return;
 					selectedBus = null;
@@ -541,6 +894,8 @@
 				ready = true;
 				syncSource();
 				syncTrace();
+				syncWalk();
+				syncHubs();
 				syncBusMarkers();
 				syncSelected();
 				if (await isGeolocationGranted()) geo.trigger();
@@ -576,44 +931,138 @@
 			>
 				<ArrowLeft class="size-5 text-amber-400" />
 			</a>
-			<div
-				role="group"
-				aria-label="Filtra per mezzo di trasporto"
-				class="pointer-events-auto grid flex-1 grid-cols-2 gap-1 rounded-full bg-neutral-950/85 p-1 text-sm font-medium shadow-lg ring-1 ring-white/15 backdrop-blur-md"
-			>
-				<button
-					type="button"
-					aria-pressed={modeFilter === 'bus' || activeLine !== null}
-					class="flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-full transition-colors {modeFilter ===
-						'bus' || activeLine !== null
-						? 'bg-teal-300/20 text-teal-300 ring-1 ring-teal-300/60'
-						: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
-					onclick={() => {
-						if (activeLine) {
-							selectedLineId = null;
-							modeFilter = null;
-						} else {
-							toggleMode('bus');
-						}
-					}}
+			{#if goMode && selectedHub}
+				<div
+					class="bar-in pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-neutral-950/90 pr-1.5 pl-3.5 shadow-lg ring-1 backdrop-blur-md {selectedHub.kind ===
+					'station'
+						? 'ring-amber-400/60'
+						: 'ring-violet-400/60'}"
 				>
-					<BusFront class="size-4 text-teal-300" />Autobus
-				</button>
-				<button
-					type="button"
-					aria-pressed={modeFilter === 'train'}
-					class="flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-full transition-colors {modeFilter ===
-					'train'
-						? 'bg-amber-400/20 text-amber-400 ring-1 ring-amber-400/60'
-						: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
-					onclick={() => toggleMode('train')}
+					{#if selectedHub.kind === 'station'}
+						<TrainFront class="size-4 shrink-0 text-amber-400" />
+					{:else}
+						<GraduationCap class="size-4 shrink-0 text-violet-300" />
+					{/if}
+					<span class="min-w-0 truncate text-sm font-semibold text-white">
+						{selectedHub.name}
+					</span>
+					<span class="shrink-0 text-xs text-neutral-400 max-[360px]:hidden">
+						{selectedHub.stops.length} fermate
+					</span>
+					<button
+						type="button"
+						aria-label="Cambia destinazione"
+						class="ml-auto grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-white/10 text-neutral-200 transition-colors hover:bg-white/15 hover:text-white"
+						onclick={clearHub}
+					>
+						<X class="size-4" />
+					</button>
+				</div>
+			{:else}
+				<div
+					role="group"
+					aria-label="Filtra per mezzo di trasporto"
+					class="pointer-events-auto grid flex-1 grid-cols-3 gap-1 rounded-full bg-neutral-950/85 p-1 text-sm font-medium shadow-lg ring-1 ring-white/15 backdrop-blur-md max-[360px]:text-xs"
 				>
-					<TrainFront class="size-4 text-amber-400" />Treni
-				</button>
-			</div>
+					<button
+						type="button"
+						aria-pressed={!goMode && (modeFilter === 'bus' || activeLine !== null)}
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full transition-colors {!goMode &&
+						(modeFilter === 'bus' || activeLine !== null)
+							? 'bg-teal-300/20 text-teal-300 ring-1 ring-teal-300/60'
+							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						onclick={() => {
+							if (activeLine) {
+								selectedLineId = null;
+								modeFilter = null;
+							} else {
+								toggleMode('bus');
+							}
+						}}
+					>
+						<BusFront class="size-4 shrink-0 text-teal-300" />Autobus
+					</button>
+					<button
+						type="button"
+						aria-pressed={!goMode && modeFilter === 'train'}
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full transition-colors {!goMode &&
+						modeFilter === 'train'
+							? 'bg-amber-400/20 text-amber-400 ring-1 ring-amber-400/60'
+							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						onclick={() => toggleMode('train')}
+					>
+						<TrainFront class="size-4 shrink-0 text-amber-400" />Treni
+					</button>
+					<button
+						type="button"
+						aria-pressed={goMode}
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full transition-colors {goMode
+							? 'bg-violet-400/20 text-violet-300 ring-1 ring-violet-400/60'
+							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						onclick={enterGoMode}
+					>
+						<Compass class="size-4 shrink-0 text-violet-300" />Vai a
+					</button>
+				</div>
+			{/if}
 		</div>
 
-		{#if modeFilter !== 'train' && data.lines.length}
+		{#if goMode && !selectedHub && data.hubs.length}
+			<div
+				role="group"
+				aria-label="Destinazioni rapide"
+				class="bar-in line-strip pointer-events-auto flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-neutral-950/80 p-1.5 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+			>
+				{#each data.hubs as hub (hub.id)}
+					<button
+						type="button"
+						class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors active:scale-95 {hub.kind ===
+						'station'
+							? 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-400/45 hover:bg-amber-400/25'
+							: 'bg-white/8 text-neutral-100 ring-1 ring-white/10 hover:bg-violet-400/20 hover:text-white hover:ring-violet-400/45'}"
+						onclick={() => selectHub(hub.id)}
+					>
+						{#if hub.kind === 'station'}
+							<TrainFront class="size-3.5 shrink-0 text-amber-400" />
+						{:else}
+							<GraduationCap class="size-3.5 shrink-0 text-violet-300" />
+						{/if}
+						{hub.shortName}
+					</button>
+				{/each}
+			</div>
+		{:else if goMode && selectedHub}
+			<div class="bar-in flex flex-wrap items-center gap-2">
+				<div
+					role="status"
+					class="pointer-events-auto flex w-fit items-center gap-2 rounded-full bg-neutral-950/85 px-3 py-1.5 text-xs font-medium text-neutral-200 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+				>
+					{#if loadingGo && !goPlan}
+						Ricerca bus per {selectedHub.shortName}…
+					{:else if goPlan}
+						<span class="live-signal size-2 rounded-full bg-sky-400"></span>
+						{goPlan.boardStops.length === 1
+							? '1 fermata utile vicino a te'
+							: `${goPlan.boardStops.length} fermate utili vicino a te`}
+						· {goOrigin?.gps ? 'GPS' : 'Centro mappa'}
+					{/if}
+				</div>
+				{#if mapMovedSincePlan && !goOrigin?.gps}
+					<button
+						type="button"
+						class="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-sky-400/20 px-3 py-1.5 text-xs font-semibold text-sky-200 shadow-lg ring-1 ring-sky-400/50 backdrop-blur-md transition-colors hover:bg-sky-400/30"
+						onclick={() => {
+							const c = map?.getCenter();
+							if (!c) return;
+							mapMovedSincePlan = false;
+							goOrigin = { lat: c.lat, lng: c.lng, gps: false };
+						}}
+					>
+						<RefreshCw class="size-3.5" />Cerca da qui
+					</button>
+				{/if}
+			</div>
+		{:else if !goMode && modeFilter !== 'train' && data.lines.length}
 			<div
 				role="group"
 				aria-label="Filtra per linea autobus"
@@ -710,7 +1159,8 @@
 			type="button"
 			aria-label="Centra sulla mia posizione"
 			class="pointer-events-auto grid size-12 cursor-pointer place-items-center rounded-full bg-neutral-950/90 text-sky-400 shadow-xl ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-neutral-900 {selected ||
-			selectedBus
+			selectedBus ||
+			goMode
 				? ''
 				: 'mb-6'}"
 			onclick={() => geolocate?.trigger()}
@@ -718,7 +1168,7 @@
 			<Locate class="size-5" />
 		</button>
 
-		{#if selectedBus && activeLine}
+		{#if selectedBus && trackedLine}
 			<div
 				class="sheet-in pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
 			>
@@ -726,9 +1176,9 @@
 					<div class="flex min-w-0 items-center gap-3">
 						<span
 							class="grid size-10 shrink-0 place-items-center rounded-lg text-lg font-bold text-white"
-							style:background-color={activeLine.color}
+							style:background-color={trackedLine.color}
 						>
-							{activeLine.name}
+							{trackedLine.name}
 						</span>
 						<div class="min-w-0">
 							<div class="flex items-center gap-1.5 text-xs font-medium text-neutral-300">
@@ -765,6 +1215,198 @@
 				<div class="mt-1 text-xs text-neutral-400">
 					Posizione stimata · {timeAgo(selectedBus.lastUpdatedAt, Date.now(), 'appena ricevuta')}
 				</div>
+			</div>
+		{:else if goMode && !selectedHub}
+			<div
+				class="sheet-in pointer-events-auto max-h-[calc(100dvh-14.5rem)] w-full overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+			>
+				<div class="flex items-start justify-between gap-3">
+					<div class="min-w-0">
+						<div class="text-xs font-semibold tracking-wide text-violet-300 uppercase">
+							Destinazioni rapide
+						</div>
+						<div class="mt-0.5 text-lg leading-tight font-semibold tracking-tight">
+							Dove vuoi andare?
+						</div>
+						<div class="mt-0.5 text-xs text-neutral-400">
+							Fermate raggruppate per sede · bus ordinati per arrivo
+						</div>
+					</div>
+					<Button variant="ghost" size="icon" aria-label="Chiudi Vai a" onclick={enterGoMode}>
+						<X class="size-5" />
+					</Button>
+				</div>
+				<div class="mt-3 flex flex-col gap-2">
+					{#each data.hubs as hub (hub.id)}
+						<button
+							type="button"
+							class="flex w-full cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-left transition-colors {hub.kind ===
+							'station'
+								? 'border-amber-400/30 bg-amber-400/10 hover:bg-amber-400/18'
+								: 'border-white/10 bg-white/5 hover:border-violet-400/45 hover:bg-violet-400/12'}"
+							onclick={() => selectHub(hub.id)}
+						>
+							<span
+								class="grid size-9 shrink-0 place-items-center rounded-lg {hub.kind === 'station'
+									? 'bg-amber-400/20 text-amber-400'
+									: 'bg-violet-400/20 text-violet-300'}"
+							>
+								{#if hub.kind === 'station'}
+									<TrainFront class="size-4.5" />
+								{:else}
+									<GraduationCap class="size-4.5" />
+								{/if}
+							</span>
+							<span class="min-w-0 grow">
+								<span class="block truncate text-sm font-semibold text-white">{hub.name}</span>
+								<span class="block truncate text-xs text-neutral-400">{hub.subtitle}</span>
+							</span>
+							<span
+								class="shrink-0 rounded-full bg-teal-300/12 px-2 py-0.5 text-[11px] font-semibold text-teal-300 tabular-nums"
+							>
+								{hub.stops.length} fermate
+							</span>
+						</button>
+					{/each}
+				</div>
+			</div>
+		{:else if goMode && selectedHub}
+			<div
+				class="sheet-in pointer-events-auto max-h-[calc(100dvh-14.5rem)] w-full overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+			>
+				<div class="flex items-start justify-between gap-2">
+					<div class="min-w-0">
+						<div
+							class="text-xs font-semibold tracking-wide uppercase {selectedHub.kind === 'station'
+								? 'text-amber-400'
+								: 'text-violet-300'}"
+						>
+							Classifica per arrivo a {selectedHub.shortName}
+						</div>
+						<div class="mt-0.5 text-base leading-tight font-semibold tracking-tight">
+							Arrivi prima con questi bus
+						</div>
+					</div>
+				</div>
+
+				<div class="mt-2.5 flex flex-col gap-1.5">
+					{#if loadingGo && !goPlan}
+						{#each [0, 1, 2] as i (i)}
+							<div
+								class="flex h-15 items-center gap-2.5 rounded-xl border border-white/10 bg-white/4 px-2.5"
+							>
+								<span class="size-7 shrink-0 rounded-lg bg-white/10 motion-safe:animate-pulse"
+								></span>
+								<div class="grow space-y-1.5">
+									<span class="block h-3.5 w-36 rounded bg-white/10 motion-safe:animate-pulse"
+									></span>
+									<span class="block h-3 w-28 rounded bg-white/10 motion-safe:animate-pulse"></span>
+								</div>
+								<span class="h-4 w-14 rounded bg-white/10 motion-safe:animate-pulse"></span>
+							</div>
+						{/each}
+					{:else if goPlan?.options.length}
+						{#each goPlan.options.slice(0, 5) as opt, i (opt.id)}
+							{@const chosen = selectedOption?.id === opt.id}
+							<button
+								type="button"
+								aria-pressed={chosen}
+								class="grid w-full cursor-pointer grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors {chosen
+									? 'border-white/35 bg-white/10'
+									: 'border-white/8 bg-white/4 hover:bg-white/7'}"
+								onclick={() => {
+									selectedOptionId = opt.id;
+									if (goPlan) fitOptionBounds(goPlan, opt);
+								}}
+							>
+								<span
+									class="grid size-8 shrink-0 place-items-center rounded-lg text-sm font-bold text-white"
+									style:background-color={opt.routeColor}
+								>
+									{opt.routeName}
+								</span>
+								<span class="min-w-0">
+									<span class="flex items-center gap-1.5 text-sm font-semibold text-white">
+										<span class="truncate">Da {opt.boardStop.name}</span>
+										{#if opt.boardStop.walkMinutes > 0}
+											<span
+												class="inline-flex shrink-0 items-center gap-0.5 text-xs font-normal text-neutral-300 tabular-nums"
+											>
+												<Footprints class="size-3 text-sky-300" />{opt.boardStop.walkMinutes}′
+											</span>
+										{/if}
+									</span>
+									<span class="mt-0.5 flex items-center gap-1.5 text-xs text-neutral-400">
+										{#if i === 0}
+											<span
+												class="shrink-0 rounded bg-emerald-400/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-emerald-300 uppercase"
+											>
+												Più veloce
+											</span>
+										{/if}
+										<span class="truncate">
+											→ {opt.dropStop.name}{opt.dropStop.walkMinutes > 0
+												? ` (+${opt.dropStop.walkMinutes}′)`
+												: ''}
+										</span>
+									</span>
+								</span>
+								<span class="shrink-0 text-right tabular-nums">
+									<span class="block text-sm font-bold text-white">
+										<span class="mr-1 text-[11px] font-normal text-neutral-400">
+											arr.
+										</span>{opt.arrivalTime}
+									</span>
+									<span
+										class="mt-0.5 inline-flex items-center justify-end gap-1 text-xs {opt.live
+											? opt.stale
+												? 'text-amber-300'
+												: 'text-sky-300'
+											: 'text-neutral-400'}"
+									>
+										{#if opt.live}
+											<span
+												class="size-1.5 rounded-full {opt.stale ? 'bg-amber-400' : 'bg-sky-400'}"
+											></span>
+										{/if}
+										{opt.departureMinutes === 0
+											? 'In arrivo'
+											: `tra ${fmtMin(opt.departureMinutes)}`}
+									</span>
+								</span>
+							</button>
+						{/each}
+					{:else if goPlan}
+						<div class="rounded-xl border border-white/10 bg-white/4 p-3 text-xs text-neutral-300">
+							Nessuna corsa diretta raggiungibile ora dalle fermate vicine.
+							{#if selectedHub.stops.length}
+								<div class="mt-2 flex flex-wrap gap-1.5">
+									{#each selectedHub.stops as stop (stop.code)}
+										<a
+											href={resolve('/[stop]', { stop: stop.slug })}
+											class="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-xs font-medium text-white no-underline hover:bg-white/15"
+										>
+											{stop.name}
+										</a>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{/if}
+				</div>
+
+				{#if selectedOption}
+					<Button
+						href={resolve('/[stop]', { stop: selectedOption.boardStop.slug }) +
+							`?linea=${encodeURIComponent(selectedOption.routeName)}`}
+						data-nav-title={selectedOption.boardStop.name}
+						class="mt-3 w-full"
+					>
+						Orari {selectedOption.boardStop.name} (Linea {selectedOption.routeName})<ChevronRight
+							class="size-4"
+						/>
+					</Button>
+				{/if}
 			</div>
 		{:else if selected}
 			<div

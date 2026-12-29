@@ -98,6 +98,80 @@ export const getStationForStop = (slug: string) => stopStationMap[slug] || null;
 export const getStopForStation = (slug: string) =>
 	Object.keys(stopStationMap).find((k) => stopStationMap[k] === slug) || null;
 
+export interface DestinationHub {
+	id: string;
+	name: string;
+	shortName: string;
+	subtitle: string;
+	kind: 'station' | 'uni';
+	coordinates: { latitude: number; longitude: number };
+	radiusM: number;
+	maxStops: number;
+}
+
+export const destinationHubs: DestinationHub[] = [
+	{
+		id: 'stazione',
+		name: 'Piazza Dante · Stazione FS',
+		shortName: 'Stazione FS',
+		subtitle: 'Treni e Autostazione',
+		kind: 'station',
+		coordinates: { latitude: 46.07176, longitude: 11.11951 },
+		radiusM: 260,
+		maxStops: 5,
+	},
+	{
+		id: 'povo',
+		name: 'Povo · Polo Fabio Ferrari',
+		shortName: 'Povo',
+		subtitle: 'DISI, Fisica, Matematica, CIBIO',
+		kind: 'uni',
+		coordinates: { latitude: 46.06713, longitude: 11.15051 },
+		radiusM: 420,
+		maxStops: 5,
+	},
+	{
+		id: 'mesiano',
+		name: 'Mesiano · Ingegneria',
+		shortName: 'Mesiano',
+		subtitle: 'DICAM, DII · Via Mesiano 77',
+		kind: 'uni',
+		coordinates: { latitude: 46.06711, longitude: 11.13955 },
+		radiusM: 420,
+		maxStops: 4,
+	},
+	{
+		id: 'centro',
+		name: 'Polo di Città · Centro',
+		shortName: 'Centro UNI',
+		subtitle: 'Economia, Giurisprudenza, Sociologia, Lettere',
+		kind: 'uni',
+		coordinates: { latitude: 46.067, longitude: 11.1186 },
+		radiusM: 340,
+		maxStops: 5,
+	},
+	{
+		id: 'medicina',
+		name: 'Medicina · Palazzo Consolati',
+		shortName: 'Medicina',
+		subtitle: 'CISMed · Via S. Maria Maddalena',
+		kind: 'uni',
+		coordinates: { latitude: 46.0695, longitude: 11.1255 },
+		radiusM: 330,
+		maxStops: 5,
+	},
+	{
+		id: 'buc',
+		name: 'BUC · Biblioteca Universitaria',
+		shortName: 'BUC',
+		subtitle: 'Le Albere · Via Adalberto Libera',
+		kind: 'uni',
+		coordinates: { latitude: 46.0596, longitude: 11.1145 },
+		radiusM: 480,
+		maxStops: 4,
+	},
+];
+
 export const stopsRankingFallback: Record<string, number> = {
 	'25045': 1358,
 	'20125': 1222,

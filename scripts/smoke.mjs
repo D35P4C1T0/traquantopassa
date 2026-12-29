@@ -33,6 +33,7 @@ try {
 		'/treni/trentofs/arrivi',
 		'/api/stops/90001',
 		'/api/routes/5',
+		'/api/go/stazione?lat=46.071&lng=11.119',
 		'/api/stations/trentofs?arrivals=1',
 		'/sitemap.xml',
 	]) {
