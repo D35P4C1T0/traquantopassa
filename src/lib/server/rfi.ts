@@ -95,30 +95,55 @@ export async function fetchTrains(stationId: string, arrivals = false): Promise<
 	return parseTrains(html);
 }
 
+const TIME_RE = /^\d{1,2}:\d{2}$/;
+const STOP_TIME_RE = /^(.+?)\s*\((\d{1,2}[.:]\d{1,2})\)?$/;
+const DOT_RE = /\.(\w)/g;
+const SLASH_RE = /(\w)\/(\w)/g;
+const APOS_RE = /'+/g;
+const WORD_SPLIT_RE = /(?!\w')(?<=[ \-'])/g;
+
 export function parseTrains(html: string): ApiTrain[] {
 	const $ = cheerio.load(html);
-	const table = $('table')
-		.filter((_, el) => {
-			const h = $(el).find('th').text().toLowerCase();
-			return h.includes('treno') && h.includes('ritardo') && h.includes('binario');
-		})
-		.first();
-	if (!table.length || !table.find('tbody').length) throw new Error('Unrecognized RFI board');
+	let tbody: ReturnType<typeof $> | null = null;
+	for (const el of $('table').toArray()) {
+		const $el = $(el);
+		const h = $el.find('th').text().toLowerCase();
+		if (h.includes('treno') && h.includes('ritardo') && h.includes('binario')) {
+			const tb = $el.find('tbody');
+			if (tb.length) {
+				tbody = tb.first();
+				break;
+			}
+		}
+	}
+	if (!tbody) throw new Error('Unrecognized RFI board');
 	const trains: ApiTrain[] = [];
-	table.find('tbody tr').each((_, elem) => {
-		const c = $('td', elem);
-		if (c.length === 9 && !c.text().trim() && !c.find('img').length) return;
+	for (const elem of tbody.children('tr').toArray()) {
+		const c = $(elem).children('td');
+		if (c.length === 9 && !c.text().trim() && !c.find('img').length) continue;
 		const carrier = c.eq(0).find('img').attr('alt');
 		if (!carrier || c.length < 9) throw new Error('Invalid RFI train row');
-		const [number, destination, time, delay, platform] = [2, 3, 4, 5, 6].map((i) =>
-			c.eq(i).text().trim(),
-		);
-		if (!number || !destination || !/^\d{1,2}:\d{2}$/.test(time))
-			throw new Error('Invalid RFI train fields');
-		const info = c.eq(8).find('div');
-		const field = (label: string) =>
-			info.find(`div:contains("${label}")`).next('div').text().trim();
-		const callingAt = field('Fermate successive').replace(/^FERMA A: ?/, '');
+		const number = c.eq(2).text().trim();
+		const destination = c.eq(3).text().trim();
+		const time = c.eq(4).text().trim();
+		const delay = c.eq(5).text().trim();
+		const platform = c.eq(6).text().trim();
+		if (!number || !destination || !TIME_RE.test(time)) throw new Error('Invalid RFI train fields');
+		let callingAt = '';
+		let notes = '';
+		for (const el of c.eq(8).find('div').toArray()) {
+			if (el.children.some((ch) => ch.type === 'tag' && ch.name === 'div')) continue;
+			const txt = $(el).text();
+			if (!callingAt && txt.includes('Fermate successive')) {
+				callingAt = $(el)
+					.next('div')
+					.text()
+					.trim()
+					.replace(/^FERMA A: ?/, '');
+			} else if (!notes && txt.includes('Informazioni')) {
+				notes = $(el).next('div').text().trim();
+			}
+		}
 		trains.push({
 			carrier,
 			category: c.eq(1).find('img').attr('alt') ?? '',
@@ -128,25 +153,25 @@ export function parseTrains(html: string): ApiTrain[] {
 			platform,
 			delay,
 			isBlinking: c.eq(7).find('img').length > 0,
-			notes: field('Informazioni'),
+			notes,
 			stopTimes: callingAt
 				? callingAt.split(') - ').map((s) => {
-						const m = /^(.+?)\s*\((\d{1,2}[.:]\d{1,2})\)?$/.exec(s);
+						const m = STOP_TIME_RE.exec(s);
 						return m ? { name: m[1].trim(), time: m[2].replace('.', ':') } : { name: s, time: '' };
 					})
 				: [],
 		});
-	});
+	}
 	return trains;
 }
 
 export const capitalize = (str: string) =>
 	str
 		.toLowerCase()
-		.replaceAll(/\.(\w)/g, '. $1')
-		.replaceAll(/(\w)\/(\w)/g, '$1 / $2')
-		.replaceAll(/'+/g, "'")
-		.split(/(?!\w')(?<=[ \-'])/g)
+		.replaceAll(DOT_RE, '. $1')
+		.replaceAll(SLASH_RE, '$1 / $2')
+		.replaceAll(APOS_RE, "'")
+		.split(WORD_SPLIT_RE)
 		.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
 		.join('');
 

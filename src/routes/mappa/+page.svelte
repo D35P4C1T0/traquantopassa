@@ -31,13 +31,17 @@
 	let maplibregl: typeof import('maplibre-gl') | null = null;
 	let map: MapLibreMap | null = null;
 	let geolocate: GeolocateControl | null = null;
-	let busMarkers: {
+	type BusMarkerItem = {
 		marker: Marker;
 		el: HTMLButtonElement;
 		arrow: HTMLSpanElement;
+		badge: HTMLSpanElement;
+		dot: HTMLSpanElement;
 		id: string;
-		bearing: number;
-	}[] = [];
+		bus: LiveBus;
+		lastDeg: number;
+	};
+	let busMarkers: Record<string, BusMarkerItem> = {};
 	let ready = false;
 
 	const stopById = $derived(new Map(data.stops.map((s) => [s.id, s])));
@@ -117,26 +121,52 @@
 
 	function syncBusArrows() {
 		const mapBearing = map?.getBearing() ?? 0;
-		for (const item of busMarkers) {
-			item.arrow.style.transform = `rotate(${Math.round(item.bearing - mapBearing)}deg)`;
+		for (const id in busMarkers) {
+			const item = busMarkers[id];
+			const deg = Math.round(item.bus.bearing - mapBearing);
+			if (deg !== item.lastDeg) {
+				item.lastDeg = deg;
+				item.arrow.style.transform = `rotate(${deg}deg)`;
+			}
 		}
 	}
 
 	function syncSelectedBusMarker() {
 		const activeId = selectedBus?.id ?? null;
-		for (const item of busMarkers) {
-			item.el.dataset.selected = item.id === activeId ? '1' : '';
+		for (const id in busMarkers) {
+			busMarkers[id].el.dataset.selected = id === activeId ? '1' : '';
 		}
 	}
 
+	function clearBusMarkers() {
+		for (const id in busMarkers) busMarkers[id].marker.remove();
+		busMarkers = {};
+	}
+
 	function syncBusMarkers() {
-		for (const item of busMarkers) item.marker.remove();
-		busMarkers = [];
 		if (!maplibregl || !map || !ready || !activeLine || routeLive?.routeId !== activeLine.id) {
+			clearBusMarkers();
 			return;
 		}
 		const mapBearing = map.getBearing();
+		const activeIds: Record<string, true> = {};
 		for (const bus of routeLive.vehicles) {
+			activeIds[bus.id] = true;
+			const deg = Math.round(bus.bearing - mapBearing);
+			const existing = busMarkers[bus.id];
+			if (existing) {
+				existing.bus = bus;
+				existing.marker.setLngLat([bus.lng, bus.lat]);
+				existing.el.dataset.selected = selectedBus?.id === bus.id ? '1' : '';
+				existing.el.style.setProperty('--bus-color', activeLine.color);
+				existing.badge.textContent = activeLine.name;
+				existing.dot.className = `tqp-bus-dot ${bus.stale ? 'bg-amber-400' : 'bg-sky-400'}`;
+				if (deg !== existing.lastDeg) {
+					existing.lastDeg = deg;
+					existing.arrow.style.transform = `rotate(${deg}deg)`;
+				}
+				continue;
+			}
 			const el = document.createElement('button');
 			el.type = 'button';
 			el.className = 'tqp-bus-marker';
@@ -149,7 +179,7 @@
 
 			const arrow = document.createElement('span');
 			arrow.className = 'tqp-bus-arrow';
-			arrow.style.transform = `rotate(${Math.round(bus.bearing - mapBearing)}deg)`;
+			arrow.style.transform = `rotate(${deg}deg)`;
 
 			const badge = document.createElement('span');
 			badge.className = 'tqp-bus-pill';
@@ -159,17 +189,23 @@
 			dot.className = `tqp-bus-dot ${bus.stale ? 'bg-amber-400' : 'bg-sky-400'}`;
 
 			el.append(arrow, badge, dot);
-			el.addEventListener('click', (e) => {
-				e.stopPropagation();
-				selectedId = null;
-				selectedBus = bus;
-				map?.easeTo({ center: [bus.lng, bus.lat], offset: [0, -70], duration: 260 });
-			});
-
 			const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
 				.setLngLat([bus.lng, bus.lat])
 				.addTo(map);
-			busMarkers.push({ marker, el, arrow, id: bus.id, bearing: bus.bearing });
+			const item: BusMarkerItem = { marker, el, arrow, badge, dot, id: bus.id, bus, lastDeg: deg };
+			el.addEventListener('click', (e) => {
+				e.stopPropagation();
+				selectedId = null;
+				selectedBus = item.bus;
+				map?.easeTo({ center: [item.bus.lng, item.bus.lat], offset: [0, -70], duration: 260 });
+			});
+			busMarkers[bus.id] = item;
+		}
+		for (const id in busMarkers) {
+			if (!activeIds[id]) {
+				busMarkers[id].marker.remove();
+				delete busMarkers[id];
+			}
 		}
 	}
 
@@ -514,8 +550,7 @@
 		return () => {
 			cancelled = true;
 			ready = false;
-			for (const item of busMarkers) item.marker.remove();
-			busMarkers = [];
+			clearBusMarkers();
 			geolocate = null;
 			map?.remove();
 			map = null;
@@ -744,10 +779,11 @@
 						>
 							{#if selected.train}
 								<TrainFront class="size-3.5 shrink-0" />
+								Stazione ferroviaria
 							{:else}
 								<BusFront class="size-3.5 shrink-0" />
+								Bus · {selected.id.slice(4)}
 							{/if}
-							{selected.detail}
 						</div>
 						<div class="mt-0.5 text-xl leading-tight font-semibold tracking-tight wrap-anywhere">
 							{selected.name}

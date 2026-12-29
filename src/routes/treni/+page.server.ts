@@ -1,17 +1,23 @@
 import { getStationList } from '#lib/server/rfi.js';
 
-export function load() {
-	const stations = getStationList();
-	const lines = [...new Set(stations.flatMap((s) => s.railways))].map((name) => ({
-		id: name,
+const stations = getStationList();
+const lines = [...new Set(stations.flatMap((s) => s.railways))].map((name) => ({
+	id: name,
+	name,
+	label: name,
+}));
+const directory = {
+	places: stations.map(({ id, name, slug, coordinates, railways }) => ({
+		id,
 		name,
-		label: name,
-	}));
-	return {
-		places: stations.map(({ railways, ...s }) => ({
-			...s,
-			lines: lines.filter((l) => railways.includes(l.name)),
-		})),
-		lines,
-	};
+		slug,
+		lat: coordinates.latitude,
+		lng: coordinates.longitude,
+		lineIds: railways,
+	})),
+	lines,
+};
+
+export function load() {
+	return directory;
 }

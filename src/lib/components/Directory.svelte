@@ -48,19 +48,25 @@
 	const batch = 30;
 	let limit = $state(batch);
 
+	const lineById = $derived(new Map(data.lines.map((l) => [l.id, l])));
+
 	const places = $derived.by(() => {
 		const { places, rankings } = data;
-		if (active === 'favorites') return places.filter((p) => favorites.value.includes(p.id));
+		if (active === 'favorites') {
+			const favSet = new Set(favorites.value);
+			return places.filter((p) => favSet.has(p.id));
+		}
 		if (active === 'ranked' && rankings)
 			return places.filter((p) => rankings[p.id]).sort((a, b) => rankings[b.id] - rankings[a.id]);
 		if (active === 'filter') {
 			const { query, line } = filters;
+			const lineId = line ? (bus ? Number(line) : line) : null;
 			const re = query
 				? new RegExp((bus ? '\\b' : '') + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
 				: null;
 			return places.filter(
 				(p) =>
-					(!line || p.lines.some((l) => String(l.id) === line)) &&
+					(lineId === null || p.lineIds.includes(lineId)) &&
 					(!re || re.test(p.name) || (bus && (p.id.includes(query) || p.slug.includes(query)))),
 			);
 		}
@@ -68,7 +74,7 @@
 		const origin = position ?? (bus ? { latitude: 46.071756, longitude: 11.119511 } : null);
 		return origin
 			? places
-					.map((p) => ({ p, d: distance(origin, p.coordinates) }))
+					.map((p) => ({ p, d: distance(origin, { latitude: p.lat, longitude: p.lng }) }))
 					.sort((a, b) => a.d - b.d)
 					.map((x) => x.p)
 			: places;
@@ -234,15 +240,18 @@
 							? 'mt-2 flex flex-wrap gap-1.5'
 							: 'mt-1 flex flex-col text-sm text-muted-foreground'}
 					>
-						{#each place.lines as line (line.id)}
-							<span
-								class={bus
-									? 'grid size-7 place-items-center rounded-sm text-base font-semibold'
-									: 'font-normal'}
-								style:background-color={line.color}
-							>
-								{line.name}
-							</span>
+						{#each place.lineIds as lineId (lineId)}
+							{@const line = lineById.get(lineId)}
+							{#if line}
+								<span
+									class={bus
+										? 'grid size-7 place-items-center rounded-sm text-base font-semibold'
+										: 'font-normal'}
+									style:background-color={line.color}
+								>
+									{line.name}
+								</span>
+							{/if}
 						{/each}
 					</div>
 				</a>

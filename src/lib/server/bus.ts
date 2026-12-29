@@ -84,10 +84,25 @@ type RouteTripRaw = {
 	stopTimes: { stopId: number; stopSequence: number; arrivalTime: string }[];
 };
 
-type StoredTrip = Omit<Trip, 'minutes' | 'expectedTime' | 'isOutdated' | 'lastUpdatedTimestamp'> & {
+type StoredTrip = Omit<Trip, 'minutes' | 'isOutdated' | 'lastUpdatedTimestamp'> & {
 	expectedAt: number;
 	lastLiveAt: number | null;
 };
+
+const romeHmFmt = new Intl.DateTimeFormat('it-IT', {
+	timeZone: 'Europe/Rome',
+	hour: '2-digit',
+	minute: '2-digit',
+});
+const romeHmsFmt = new Intl.DateTimeFormat('en-GB', {
+	timeZone: 'Europe/Rome',
+	hour: '2-digit',
+	minute: '2-digit',
+	second: '2-digit',
+	hour12: false,
+});
+const numericCollator = new Intl.Collator(undefined, { numeric: true });
+const nameCollator = new Intl.Collator();
 
 const routeColors: Record<string, string> = {
 	'5/': '#F5C500',
@@ -124,6 +139,7 @@ const routePathsCache = new ResourceCache<[number, number][][]>(
 const rankingsCache = new ResourceCache<Record<string, number>>(300_000, 300_000, 1);
 let stopNames: Record<number, string> = {};
 let stopToGroup: Record<number, { code: string; coordinates: Coordinates }> = {};
+let slugToGroup = new Map<string, StopGroup>();
 
 const isApiStop = (v: unknown): v is ApiStop =>
 	isRecord(v) &&
@@ -254,14 +270,17 @@ export function getStopGroupsResource() {
 			g.coordinates.longitude += stopLon;
 		}
 		const byStopId: Record<number, { code: string; coordinates: Coordinates }> = {};
+		const bySlug = new Map<string, StopGroup>();
 		for (const g of groups.values()) {
 			g.coordinates.latitude /= g.stops.length;
 			g.coordinates.longitude /= g.stops.length;
 			for (const s of g.stops) byStopId[s.id] = { code: g.code, coordinates: g.coordinates };
+			for (const slug of g.slugs) bySlug.set(slug, g);
 		}
 		stopNames = names;
 		stopToGroup = byStopId;
-		return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+		slugToGroup = bySlug;
+		return [...groups.values()].sort((a, b) => nameCollator.compare(a.name, b.name));
 	});
 }
 
@@ -274,7 +293,7 @@ export const getRoutesResource = () =>
 				longName,
 				color: routeColors[name] ?? '#' + (routeColor || '1f1a17'),
 			}))
-			.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+			.sort((a, b) => numericCollator.compare(a.name, b.name)),
 	);
 
 export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: number) {
@@ -286,13 +305,11 @@ export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: nu
 		const route = byId.get(raw.routeId);
 		const userStop = raw.stopTimes.find((s) => s.stopId === userStopId);
 		if (!route || !userStop) continue;
-		const expected = new Date(raw.oraArrivoEffettivaAFermataSelezionata);
+		const expectedAt = Date.parse(raw.oraArrivoEffettivaAFermataSelezionata);
 		const end = raw.stopTimes.at(-1)!;
 		let isEnd = end.stopId === userStopId;
 		if (isEnd && raw.stopTimes[0].stopId === end.stopId)
-			isEnd =
-				raw.lastSequenceDetection > 1 ||
-				expected.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome' }) === end.arrivalTime;
+			isEnd = raw.lastSequenceDetection > 1 || romeHmsFmt.format(expectedAt) === end.arrivalTime;
 		const id = raw.tripId + '-' + Date.parse(raw.oraArrivoProgrammataAFermataSelezionata);
 		if (seen.has(id)) continue;
 		seen.add(id);
@@ -301,7 +318,8 @@ export function mapApiTrips(rawTrips: unknown[], routes: Route[], userStopId: nu
 			routeName: route.name,
 			routeColor: route.color,
 			destination: raw.tripHeadsign,
-			expectedAt: expected.getTime(),
+			expectedAt,
+			expectedTime: romeHmFmt.format(expectedAt),
 			lastLiveAt: raw.delay === null ? null : Date.parse(raw.lastEventRecivedAt),
 			delay: raw.delay,
 			// A live bus with no next stop is still completing its previous trip.
@@ -345,11 +363,6 @@ export async function getTrips(stop: Stop) {
 			trips: res.value.trips.map(({ expectedAt, lastLiveAt, ...t }) => ({
 				...t,
 				minutes: Math.max(0, Math.ceil((expectedAt - now) / 60_000)),
-				expectedTime: new Date(expectedAt).toLocaleTimeString('it-IT', {
-					timeZone: 'Europe/Rome',
-					hour: '2-digit',
-					minute: '2-digit',
-				}),
 				lastUpdatedTimestamp: lastLiveAt,
 				isOutdated: lastLiveAt !== null && now - lastLiveAt > 300_000,
 			})),
@@ -397,7 +410,7 @@ export async function getRankings(stops: StopGroup[]) {
 export async function getStopBoard(slug: string): Promise<{ details: StopGroupDetails }> {
 	if (!/^[a-z0-9]+$/i.test(slug)) error(404);
 	const groups = await getStopGroupsResource().catch(unavailable('Error fetching stop metadata'));
-	const group = groups.value.find((g) => g.slugs.includes(slug));
+	const group = slugToGroup.get(slug);
 	if (!group) error(404);
 	const results = await Promise.all(group.stops.map(getTrips)).catch(
 		unavailable('Error fetching trips for ' + slug),
@@ -438,17 +451,7 @@ function hmsToSeconds(hms: string) {
 	return h * 3600 + m * 60 + s;
 }
 
-function romeSeconds(now: number) {
-	const parts = new Intl.DateTimeFormat('en-GB', {
-		timeZone: 'Europe/Rome',
-		hour: '2-digit',
-		minute: '2-digit',
-		second: '2-digit',
-		hour12: false,
-	}).formatToParts(now);
-	const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-	return get('hour') * 3600 + get('minute') * 60 + get('second');
-}
+const romeSeconds = (now: number) => hmsToSeconds(romeHmsFmt.format(now));
 
 function extractRouteEdges(trips: RouteTripRaw[]): [number, number][][] {
 	const edges = new Map<string, [number, number][]>();

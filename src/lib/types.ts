@@ -97,10 +97,11 @@ export interface DirectoryData {
 		id: string;
 		name: string;
 		slug: string;
-		coordinates: Coordinates;
-		lines: { id: number | string; name: string; color?: string }[];
+		lat: number;
+		lng: number;
+		lineIds: (number | string)[];
 	}[];
-	lines: { id: number | string; name: string; label: string }[];
+	lines: { id: number | string; name: string; label: string; color?: string }[];
 	rankings?: Record<string, number>;
 	metadataStale?: boolean;
 }

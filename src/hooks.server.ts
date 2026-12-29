@@ -1,5 +1,9 @@
+import { gzipSync } from 'node:zlib';
 import type { Handle } from '@sveltejs/kit/hooks';
 import * as logger from '#lib/logger.js';
+
+const COMPRESSIBLE = /^(text\/html|application\/json)/;
+const ACCEPTS_GZIP = /(?:^|,)\s*gzip\s*(?:,|$)/i;
 
 export const handle: Handle = async ({ event, resolve }) => {
 	// Container/proxy probes do not carry forwarded client headers.
@@ -18,22 +22,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 		res.ok &&
 		event.request.method === 'GET' &&
 		!headers.has('content-encoding') &&
-		/^(text\/html|application\/json)/.test(type)
+		COMPRESSIBLE.test(type)
 	) {
 		headers.append('Vary', 'Accept-Encoding');
-		if (
-			(event.request.headers.get('accept-encoding') ?? '')
-				.split(',')
-				.some((v) => v.trim().toLowerCase() === 'gzip')
-		) {
-			headers.delete('content-length');
+		if (ACCEPTS_GZIP.test(event.request.headers.get('accept-encoding') ?? '')) {
+			const compressed = gzipSync(new Uint8Array(await res.arrayBuffer()), { level: 2 });
+			headers.set('content-length', String(compressed.byteLength));
 			headers.set('content-encoding', 'gzip');
 			const tag = headers.get('etag');
 			if (tag?.startsWith('"')) headers.set('etag', 'W/' + tag);
-			return new Response(body.pipeThrough(new CompressionStream('gzip')), {
-				status: res.status,
-				headers,
-			});
+			return new Response(compressed, { status: res.status, headers });
 		}
 	}
 	return res;

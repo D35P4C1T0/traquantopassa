@@ -102,35 +102,53 @@
 		return grad(i) * f * (1 - u) + grad(i + 1) * (f - 1) * u;
 	}
 
+	let jiggleRows: { id: string; parts: HTMLElement[] }[] = [];
+	$effect(() => {
+		void ids;
+		if (!editing || !listEl) {
+			jiggleRows = [];
+			return;
+		}
+		jiggleRows = Array.from(listEl.querySelectorAll<HTMLElement>('[data-jiggle-row]'), (row) => ({
+			id: row.dataset.jiggleRow ?? '',
+			parts: Array.from(row.querySelectorAll<HTMLElement>('[data-jiggle]')),
+		}));
+	});
+
 	$effect(() => {
 		if (!editing || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		let frame = 0;
 		const start = performance.now();
+		let lastFrame = -Infinity;
 		const step = (now: number) => {
+			frame = requestAnimationFrame(step);
+			if (now - lastFrame < 25) return;
+			lastFrame = now;
 			const t = (now - start) / 1000;
 			const amp = Math.max(0, Math.min(1, (t - 0.06) / 0.25));
-			const rows = listEl?.querySelectorAll<HTMLElement>('[data-jiggle-row]') ?? [];
-			rows.forEach((row, i) => {
-				const parts = row.querySelectorAll<HTMLElement>('[data-jiggle]');
-				if (dragging?.id === row.dataset.jiggleRow || !amp) {
-					parts.forEach((el) => (el.style.transform = ''));
-					return;
+			const draggedId = dragging?.id;
+			for (let i = 0; i < jiggleRows.length; i++) {
+				const { id, parts } = jiggleRows[i];
+				if (draggedId === id || !amp) {
+					for (let j = 0; j < parts.length; j++) {
+						if (parts[j].style.transform) parts[j].style.transform = '';
+					}
+					continue;
 				}
 				const seed = (i + 1) * 19.37;
 				const x = perlin1D(t * 2.4 + seed) * 2.8 * amp;
 				const y = perlin1D(t * 2.7 + seed + 31.7) * 2.8 * amp;
 				const r = perlin1D(t * 3.1 + seed + 67.3) * 0.6 * amp;
 				const tf = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${r.toFixed(2)}deg)`;
-				parts.forEach((el) => (el.style.transform = tf));
-			});
-			frame = requestAnimationFrame(step);
+				for (let j = 0; j < parts.length; j++) parts[j].style.transform = tf;
+			}
 		};
 		frame = requestAnimationFrame(step);
 		return () => {
 			cancelAnimationFrame(frame);
-			listEl
-				?.querySelectorAll<HTMLElement>('[data-jiggle]')
-				.forEach((el) => (el.style.transform = ''));
+			for (const row of jiggleRows) {
+				for (const el of row.parts) if (el.style.transform) el.style.transform = '';
+			}
 		};
 	});
 
@@ -151,39 +169,51 @@
 	});
 
 	const catalog = $derived([
-		...data.stations.map(({ id: favId, name, slug, lat, lng }) => ({
-			id: 'train:' + slug,
-			favId,
-			train: true,
-			slug,
-			sortCode: slug,
-			coords: { latitude: lat, longitude: lng },
-			name: slug === 'trentofs' ? 'Piazza Dante' : name,
-			boardName: name,
-			detail: slug === 'trentofs' ? 'Trento FS' : name,
-		})),
-		...data.buses.map(({ name, code, slug, lat, lng }) => ({
-			id: 'bus:' + code,
-			favId: code,
-			train: false,
-			slug,
-			sortCode: code,
-			coords: { latitude: lat, longitude: lng },
-			name: code === '20125' ? 'Piazza Dante' : name,
-			boardName: name,
-			detail: code === '20125' ? `${name} · ${code}` : code,
-		})),
+		...data.stations.map(({ id: favId, name, slug, lat, lng }) => {
+			const displayName = slug === 'trentofs' ? 'Piazza Dante' : name;
+			const detail = slug === 'trentofs' ? 'Trento FS' : name;
+			return {
+				id: 'train:' + slug,
+				favId,
+				train: true,
+				slug,
+				sortCode: slug,
+				coords: { latitude: lat, longitude: lng },
+				name: displayName,
+				boardName: name,
+				detail,
+				haystack: `${displayName}\0${detail}\0${slug}`.toLowerCase(),
+			};
+		}),
+		...data.buses.map(({ name, code, slug, lat, lng }) => {
+			const displayName = code === '20125' ? 'Piazza Dante' : name;
+			const detail = code === '20125' ? `${name} · ${code}` : code;
+			return {
+				id: 'bus:' + code,
+				favId: code,
+				train: false,
+				slug,
+				sortCode: code,
+				coords: { latitude: lat, longitude: lng },
+				name: displayName,
+				boardName: name,
+				detail,
+				haystack: `${displayName}\0${detail}\0${slug}`.toLowerCase(),
+			};
+		}),
 	]);
 	const byId = $derived(new Map(catalog.map((s) => [s.id, s])));
 	const search = $derived(query.trim().toLowerCase());
 	const matches = $derived.by(() => {
 		if (modal !== 'picker') return [];
+		const favSet = onlyFavorites ? new Set(favorites.value) : null;
+		const addedSet = hideAdded ? new Set(ids) : null;
 		const list = catalog.filter(
 			(s) =>
 				(modeFilter === null || (modeFilter === 'train' ? s.train : !s.train)) &&
-				(!onlyFavorites || favorites.value.includes(s.favId)) &&
-				(!hideAdded || !ids.includes(s.id)) &&
-				(!search || [s.name, s.detail, s.slug].some((t) => t.toLowerCase().includes(search))),
+				(!favSet || favSet.has(s.favId)) &&
+				(!addedSet || !addedSet.has(s.id)) &&
+				(!search || s.haystack.includes(search)),
 		);
 		const dir = sortDir === 'asc' ? 1 : -1;
 		if (sortBy === 'distance') {
