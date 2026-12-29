@@ -748,15 +748,14 @@ test('map Vai a mode: grouped UNI & Stazione FS picker, arrival ranking, non-ove
 		await page.goto('/mappa');
 		await expect(page.locator('.maplibregl-canvas')).toBeVisible();
 
-		// Enter "Vai a" mode -> destination picker sheet & quick chips appear
+		// Enter "Vai a" mode -> compact 2-col quick destination picker appears
 		await page.getByRole('button', { name: 'Vai a', exact: true }).click();
-		await expect(page.getByText('Dove vuoi andare?')).toBeVisible();
-		await expect(page.getByRole('button', { name: /Piazza Dante · Stazione FS/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: /Povo · Polo Fabio Ferrari/ })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Stazione FS', exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Povo', exact: true })).toBeVisible();
 		await auditLayout(page, `/mappa Vai a picker @ ${vp.name}`, { checkVerticalFit: true });
 
 		// Select Povo -> ranked arrival sheet opens with no overlap
-		await page.getByRole('button', { name: /Povo · Polo Fabio Ferrari/ }).click();
+		await page.getByRole('button', { name: 'Povo', exact: true }).click();
 		await expect(page.getByText('Più veloce', { exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: /14:28/ })).toHaveAttribute(
 			'aria-pressed',
@@ -786,6 +785,30 @@ test('map Vai a mode: grouped UNI & Stazione FS picker, arrival ranking, non-ove
 		'href',
 		'/mappa',
 	);
+
+	// Map search: open, filter stop by code, select stop sheet, then search hub -> Vai a
+	await page.goto('/mappa');
+	await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 568 });
+	await page.getByRole('button', { name: 'Cerca sulla mappa' }).click();
+	const searchBox = page.getByRole('searchbox', { name: 'Cerca fermata, stazione o sede' });
+	await expect(searchBox).toBeFocused();
+	await searchBox.fill('90001');
+	await auditLayout(page, '/mappa search results @ 320px', { checkVerticalFit: true });
+	await page
+		.getByRole('listbox')
+		.getByRole('button', { name: /Stazione Test/ })
+		.click();
+	await expect(page.getByRole('button', { name: 'Chiudi dettagli fermata' })).toBeVisible();
+
+	await page.getByRole('button', { name: 'Cerca sulla mappa' }).click();
+	await searchBox.fill('povo');
+	await page
+		.getByRole('listbox')
+		.getByRole('button', { name: /Povo · Polo Fabio Ferrari/ })
+		.click();
+	await expect(page.getByText('Più veloce', { exact: true })).toBeVisible();
+	await auditLayout(page, '/mappa search hub -> Vai a @ 320px', { checkVerticalFit: true });
 
 	health.assertClean();
 });

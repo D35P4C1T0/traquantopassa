@@ -1,7 +1,7 @@
 <script lang="ts">
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
 		ArrowLeft,
@@ -12,6 +12,7 @@
 		GraduationCap,
 		Locate,
 		RefreshCw,
+		Search,
 		TrainFront,
 		X,
 	} from '@lucide/svelte';
@@ -34,6 +35,7 @@
 	let goPlan = $state<GoPlan | null>(null);
 	let loadingGo = $state(false);
 	let selectedOptionId = $state<string | null>(null);
+	let showAllGo = $state(false);
 	let userPos = $state<{ lat: number; lng: number } | null>(null);
 	let goOrigin = $state<{ lat: number; lng: number; gps: boolean } | null>(null);
 	let mapMovedSincePlan = $state(false);
@@ -46,6 +48,9 @@
 	let preview = $state<PreviewBoard | null>(null);
 	let loadingPreview = $state(false);
 	let locationError = $state('');
+	let searchOpen = $state(false);
+	let searchQuery = $state('');
+	let searchInput = $state<HTMLInputElement>();
 
 	let maplibregl: typeof import('maplibre-gl') | null = null;
 	let map: MapLibreMap | null = null;
@@ -66,6 +71,103 @@
 	const stopById = $derived(new Map(data.stops.map((s) => [s.id, s])));
 	const lineById = $derived(new Map(data.lines.map((l) => [l.id, l])));
 	const hubById = $derived(new Map(data.hubs.map((h) => [h.id, h])));
+
+	type SearchHit =
+		| { kind: 'hub'; id: string; name: string; sub: string; station: boolean; haystack: string }
+		| {
+				kind: 'stop';
+				id: string;
+				name: string;
+				sub: string;
+				train: boolean;
+				lat: number;
+				lng: number;
+				routes: number[];
+				haystack: string;
+		  };
+
+	const searchIndex = $derived<SearchHit[]>([
+		...data.hubs.map((h) => ({
+			kind: 'hub' as const,
+			id: h.id,
+			name: h.name,
+			sub: h.subtitle,
+			station: h.kind === 'station',
+			haystack: `${h.name}\0${h.shortName}\0${h.subtitle}`.toLowerCase(),
+		})),
+		...data.stops.map((s) => {
+			const code = s.train ? '' : s.id.slice(4);
+			return {
+				kind: 'stop' as const,
+				id: s.id,
+				name: s.name,
+				sub: s.train ? 'Stazione ferroviaria' : `Bus · ${code}`,
+				train: s.train,
+				lat: s.lat,
+				lng: s.lng,
+				routes: s.routes,
+				haystack: `${s.name}\0${s.slug}\0${code}`.toLowerCase(),
+			};
+		}),
+	]);
+
+	const searchResults = $derived.by(() => {
+		const q = searchQuery.trim().toLowerCase();
+		if (!searchOpen || !q) return [];
+		const starts: SearchHit[] = [];
+		const contains: SearchHit[] = [];
+		for (const item of searchIndex) {
+			if (!item.haystack.includes(q)) continue;
+			if (item.name.toLowerCase().startsWith(q)) starts.push(item);
+			else contains.push(item);
+			if (starts.length >= 7) break;
+		}
+		return [...starts, ...contains].slice(0, 7);
+	});
+
+	async function openSearch() {
+		searchOpen = true;
+		searchQuery = '';
+		await tick();
+		searchInput?.focus();
+	}
+
+	function closeSearch() {
+		searchOpen = false;
+		searchQuery = '';
+	}
+
+	function pickSearchHit(hit: SearchHit) {
+		closeSearch();
+		if (hit.kind === 'hub') {
+			goMode = true;
+			modeFilter = null;
+			selectedLineId = null;
+			selectedId = null;
+			selectedBus = null;
+			selectHub(hit.id);
+			return;
+		}
+		goMode = false;
+		selectedHubId = null;
+		goPlan = null;
+		selectedOptionId = null;
+		selectedBus = null;
+		if (hit.train && (modeFilter === 'bus' || selectedLineId !== null)) {
+			modeFilter = null;
+			selectedLineId = null;
+		} else if (!hit.train) {
+			if (modeFilter === 'train') modeFilter = null;
+			if (selectedLineId !== null && !hit.routes.includes(selectedLineId)) selectedLineId = null;
+		}
+		selectedId = hit.id;
+		map?.easeTo({
+			center: [hit.lng, hit.lat],
+			zoom: Math.max(map.getZoom(), 15.5),
+			offset: [0, -70],
+			duration: 360,
+		});
+	}
 	const activeLine = $derived(
 		selectedLineId === null ? null : (lineById.get(selectedLineId) ?? null),
 	);
@@ -255,6 +357,7 @@
 		selectedId = null;
 		selectedBus = null;
 		selectedOptionId = null;
+		showAllGo = false;
 		mapMovedSincePlan = false;
 		if (userPos) {
 			goOrigin = { lat: userPos.lat, lng: userPos.lng, gps: true };
@@ -268,6 +371,7 @@
 		selectedHubId = null;
 		goPlan = null;
 		selectedOptionId = null;
+		showAllGo = false;
 		selectedBus = null;
 		mapMovedSincePlan = false;
 	}
@@ -831,6 +935,7 @@
 				});
 
 				instance.on('click', (e) => {
+					if (searchOpen) closeSearch();
 					const pad = 20;
 					if (goMode) {
 						const hubHits = instance.queryRenderedFeatures(
@@ -913,6 +1018,22 @@
 	});
 </script>
 
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === 'Escape' && searchOpen) {
+			e.preventDefault();
+			closeSearch();
+		} else if (
+			e.key === '/' &&
+			!searchOpen &&
+			!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+		) {
+			e.preventDefault();
+			void openSearch();
+		}
+	}}
+/>
+
 <svelte:head>
 	<title>Mappa · Tra quanto passa</title>
 </svelte:head>
@@ -923,17 +1044,45 @@
 	<div
 		class="pointer-events-none absolute inset-x-0 top-0 z-10 mx-auto flex max-w-[600px] flex-col gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]"
 	>
-		<div class="flex items-center gap-2">
+		<div class="flex items-center gap-2 max-[360px]:gap-1.5">
 			<a
 				href={resolve('/')}
 				aria-label="Torna a Le mie fermate"
-				class="pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full bg-neutral-950/85 text-white no-underline shadow-lg ring-1 ring-white/15 backdrop-blur-md hover:bg-neutral-900"
+				class="pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full bg-neutral-950/85 text-white no-underline shadow-lg ring-1 ring-white/15 backdrop-blur-md hover:bg-neutral-900 max-[360px]:size-10"
 			>
 				<ArrowLeft class="size-5 text-amber-400" />
 			</a>
-			{#if goMode && selectedHub}
+			{#if searchOpen}
 				<div
-					class="bar-in pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-neutral-950/90 pr-1.5 pl-3.5 shadow-lg ring-1 backdrop-blur-md {selectedHub.kind ===
+					class="bar-in pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-neutral-950/92 pr-1.5 pl-3.5 shadow-lg ring-1 ring-white/25 backdrop-blur-md max-[360px]:min-h-10"
+				>
+					<Search class="size-4 shrink-0 text-neutral-400" />
+					<input
+						bind:this={searchInput}
+						bind:value={searchQuery}
+						type="search"
+						aria-label="Cerca fermata, stazione o sede"
+						placeholder="Fermata, stazione o sede…"
+						class="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-neutral-400"
+						onkeydown={(e) => {
+							if (e.key === 'Enter' && searchResults.length) {
+								e.preventDefault();
+								pickSearchHit(searchResults[0]);
+							}
+						}}
+					/>
+					<button
+						type="button"
+						aria-label="Chiudi ricerca"
+						class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-white/10 text-neutral-200 transition-colors hover:bg-white/15 hover:text-white"
+						onclick={closeSearch}
+					>
+						<X class="size-4" />
+					</button>
+				</div>
+			{:else if goMode && selectedHub}
+				<div
+					class="bar-in pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-neutral-950/90 pr-1.5 pl-4 shadow-lg ring-1 backdrop-blur-md max-[360px]:min-h-10 {selectedHub.kind ===
 					'station'
 						? 'ring-amber-400/60'
 						: 'ring-violet-400/60'}"
@@ -945,9 +1094,6 @@
 					{/if}
 					<span class="min-w-0 truncate text-sm font-semibold text-white">
 						{selectedHub.name}
-					</span>
-					<span class="shrink-0 text-xs text-neutral-400 max-[360px]:hidden">
-						{selectedHub.stops.length} fermate
 					</span>
 					<button
 						type="button"
@@ -962,12 +1108,12 @@
 				<div
 					role="group"
 					aria-label="Filtra per mezzo di trasporto"
-					class="pointer-events-auto grid flex-1 grid-cols-3 gap-1 rounded-full bg-neutral-950/85 p-1 text-sm font-medium shadow-lg ring-1 ring-white/15 backdrop-blur-md max-[360px]:text-xs"
+					class="pointer-events-auto grid flex-1 grid-cols-3 gap-1 rounded-full bg-neutral-950/85 p-1 text-xs font-medium shadow-lg ring-1 ring-white/15 backdrop-blur-md sm:text-sm"
 				>
 					<button
 						type="button"
 						aria-pressed={!goMode && (modeFilter === 'bus' || activeLine !== null)}
-						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full transition-colors {!goMode &&
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 transition-colors max-[360px]:min-h-8 {!goMode &&
 						(modeFilter === 'bus' || activeLine !== null)
 							? 'bg-teal-300/20 text-teal-300 ring-1 ring-teal-300/60'
 							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
@@ -980,58 +1126,107 @@
 							}
 						}}
 					>
-						<BusFront class="size-4 shrink-0 text-teal-300" />Autobus
+						<BusFront class="size-3.5 shrink-0 text-teal-300 sm:size-4" />Autobus
 					</button>
 					<button
 						type="button"
 						aria-pressed={!goMode && modeFilter === 'train'}
-						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full transition-colors {!goMode &&
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 transition-colors max-[360px]:min-h-8 {!goMode &&
 						modeFilter === 'train'
 							? 'bg-amber-400/20 text-amber-400 ring-1 ring-amber-400/60'
 							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
 						onclick={() => toggleMode('train')}
 					>
-						<TrainFront class="size-4 shrink-0 text-amber-400" />Treni
+						<TrainFront class="size-3.5 shrink-0 text-amber-400 sm:size-4" />Treni
 					</button>
 					<button
 						type="button"
 						aria-pressed={goMode}
-						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full transition-colors {goMode
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 transition-colors max-[360px]:min-h-8 {goMode
 							? 'bg-violet-400/20 text-violet-300 ring-1 ring-violet-400/60'
 							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
 						onclick={enterGoMode}
 					>
-						<Compass class="size-4 shrink-0 text-violet-300" />Vai a
+						<Compass class="size-3.5 shrink-0 text-violet-300 sm:size-4" />Vai a
 					</button>
 				</div>
 			{/if}
+			{#if !searchOpen && !(goMode && selectedHub)}
+				<button
+					type="button"
+					aria-label="Cerca sulla mappa"
+					class="pointer-events-auto grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-neutral-950/85 text-neutral-200 shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-neutral-900 hover:text-white max-[360px]:size-10"
+					onclick={openSearch}
+				>
+					<Search class="size-4.5" />
+				</button>
+			{/if}
 		</div>
 
-		{#if goMode && !selectedHub && data.hubs.length}
+		{#if searchOpen && searchQuery.trim()}
 			<div
-				role="group"
-				aria-label="Destinazioni rapide"
-				class="bar-in line-strip pointer-events-auto flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-neutral-950/80 p-1.5 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+				role="listbox"
+				aria-label="Risultati ricerca mappa"
+				class="bar-in pointer-events-auto max-h-64 overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/94 p-1.5 text-white shadow-2xl backdrop-blur-md"
 			>
-				{#each data.hubs as hub (hub.id)}
+				{#each searchResults as hit (hit.kind + ':' + hit.id)}
 					<button
 						type="button"
-						class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors active:scale-95 {hub.kind ===
-						'station'
-							? 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-400/45 hover:bg-amber-400/25'
-							: 'bg-white/8 text-neutral-100 ring-1 ring-white/10 hover:bg-violet-400/20 hover:text-white hover:ring-violet-400/45'}"
-						onclick={() => selectHub(hub.id)}
+						class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/8"
+						onclick={() => pickSearchHit(hit)}
 					>
-						{#if hub.kind === 'station'}
-							<TrainFront class="size-3.5 shrink-0 text-amber-400" />
-						{:else}
-							<GraduationCap class="size-3.5 shrink-0 text-violet-300" />
+						<span
+							class="grid size-8 shrink-0 place-items-center rounded-lg {hit.kind === 'hub'
+								? hit.station
+									? 'bg-amber-400/18 text-amber-400'
+									: 'bg-violet-400/18 text-violet-300'
+								: hit.train
+									? 'bg-amber-400/15 text-amber-400'
+									: 'bg-teal-300/15 text-teal-300'}"
+						>
+							{#if hit.kind === 'hub'}
+								{#if hit.station}
+									<TrainFront class="size-4" />
+								{:else}
+									<GraduationCap class="size-4" />
+								{/if}
+							{:else if hit.train}
+								<TrainFront class="size-4" />
+							{:else}
+								<BusFront class="size-4" />
+							{/if}
+						</span>
+						<span class="min-w-0 grow">
+							<span class="block truncate text-sm font-medium text-white">{hit.name}</span>
+							<span class="block truncate text-xs text-neutral-400">{hit.sub}</span>
+						</span>
+						{#if hit.kind === 'hub'}
+							<span
+								class="shrink-0 rounded-full bg-violet-400/15 px-2 py-0.5 text-[11px] font-semibold text-violet-200"
+							>
+								Vai a
+							</span>
+						{:else if hit.routes.length}
+							<span class="flex shrink-0 items-center gap-1">
+								{#each hit.routes.slice(0, 3) as rid (rid)}
+									{@const line = lineById.get(rid)}
+									{#if line}
+										<span
+											class="grid h-5 min-w-5 place-items-center rounded px-1 text-[10px] font-bold text-white"
+											style:background-color={line.color}
+										>
+											{line.name}
+										</span>
+									{/if}
+								{/each}
+							</span>
 						{/if}
-						{hub.shortName}
 					</button>
+				{:else}
+					<div class="px-3 py-2.5 text-xs text-neutral-400">Nessuna fermata o sede trovata.</div>
 				{/each}
 			</div>
-		{:else if goMode && selectedHub}
+		{:else if !searchOpen && goMode && selectedHub}
 			<div class="bar-in flex flex-wrap items-center gap-2">
 				<div
 					role="status"
@@ -1042,8 +1237,8 @@
 					{:else if goPlan}
 						<span class="live-signal size-2 rounded-full bg-sky-400"></span>
 						{goPlan.boardStops.length === 1
-							? '1 fermata utile vicino a te'
-							: `${goPlan.boardStops.length} fermate utili vicino a te`}
+							? '1 fermata vicina'
+							: `${goPlan.boardStops.length} fermate vicine`}
 						· {goOrigin?.gps ? 'GPS' : 'Centro mappa'}
 					{/if}
 				</div>
@@ -1062,7 +1257,7 @@
 					</button>
 				{/if}
 			</div>
-		{:else if !goMode && modeFilter !== 'train' && data.lines.length}
+		{:else if !searchOpen && !goMode && modeFilter !== 'train' && data.lines.length}
 			<div
 				role="group"
 				aria-label="Filtra per linea autobus"
@@ -1088,7 +1283,7 @@
 			</div>
 		{/if}
 
-		{#if progressBar}
+		{#if !searchOpen && progressBar}
 			<div
 				class="bar-in pointer-events-auto relative overflow-hidden rounded-xl bg-neutral-950/85 px-3 py-1.5 text-xs text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md"
 			>
@@ -1122,7 +1317,7 @@
 					></div>
 				</div>
 			</div>
-		{:else if activeLine}
+		{:else if !searchOpen && activeLine}
 			<div
 				role="status"
 				class="bar-in pointer-events-auto flex w-fit items-center gap-2 rounded-full bg-neutral-950/85 px-3 py-1.5 text-xs font-medium text-neutral-200 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
@@ -1216,166 +1411,155 @@
 					Posizione stimata · {timeAgo(selectedBus.lastUpdatedAt, Date.now(), 'appena ricevuta')}
 				</div>
 			</div>
-		{:else if goMode && !selectedHub}
+		{:else if !searchOpen && goMode && !selectedHub}
 			<div
-				class="sheet-in pointer-events-auto max-h-[calc(100dvh-14.5rem)] w-full overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+				class="sheet-in pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-3.5 text-white shadow-2xl backdrop-blur-md"
 			>
-				<div class="flex items-start justify-between gap-3">
-					<div class="min-w-0">
-						<div class="text-xs font-semibold tracking-wide text-violet-300 uppercase">
-							Destinazioni rapide
-						</div>
-						<div class="mt-0.5 text-lg leading-tight font-semibold tracking-tight">
-							Dove vuoi andare?
-						</div>
-						<div class="mt-0.5 text-xs text-neutral-400">
-							Fermate raggruppate per sede · bus ordinati per arrivo
-						</div>
-					</div>
+				<div class="flex items-center justify-between gap-2">
+					<div class="text-sm font-semibold tracking-tight text-neutral-200">Vai a</div>
 					<Button variant="ghost" size="icon" aria-label="Chiudi Vai a" onclick={enterGoMode}>
-						<X class="size-5" />
+						<X class="size-4.5" />
 					</Button>
 				</div>
-				<div class="mt-3 flex flex-col gap-2">
+				<div class="mt-2 grid grid-cols-2 gap-2">
 					{#each data.hubs as hub (hub.id)}
 						<button
 							type="button"
-							class="flex w-full cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-left transition-colors {hub.kind ===
+							title="{hub.name} · {hub.subtitle}"
+							class="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors active:scale-[0.98] {hub.kind ===
 							'station'
-								? 'border-amber-400/30 bg-amber-400/10 hover:bg-amber-400/18'
-								: 'border-white/10 bg-white/5 hover:border-violet-400/45 hover:bg-violet-400/12'}"
+								? 'border-amber-400/35 bg-amber-400/12 hover:bg-amber-400/20'
+								: 'border-white/10 bg-white/5 hover:border-violet-400/45 hover:bg-violet-400/14'}"
 							onclick={() => selectHub(hub.id)}
 						>
 							<span
-								class="grid size-9 shrink-0 place-items-center rounded-lg {hub.kind === 'station'
+								class="grid size-7 shrink-0 place-items-center rounded-lg {hub.kind === 'station'
 									? 'bg-amber-400/20 text-amber-400'
 									: 'bg-violet-400/20 text-violet-300'}"
 							>
 								{#if hub.kind === 'station'}
-									<TrainFront class="size-4.5" />
+									<TrainFront class="size-4" />
 								{:else}
-									<GraduationCap class="size-4.5" />
+									<GraduationCap class="size-4" />
 								{/if}
 							</span>
-							<span class="min-w-0 grow">
-								<span class="block truncate text-sm font-semibold text-white">{hub.name}</span>
-								<span class="block truncate text-xs text-neutral-400">{hub.subtitle}</span>
-							</span>
-							<span
-								class="shrink-0 rounded-full bg-teal-300/12 px-2 py-0.5 text-[11px] font-semibold text-teal-300 tabular-nums"
-							>
-								{hub.stops.length} fermate
+							<span class="min-w-0 truncate text-sm font-semibold text-white">
+								{hub.shortName}
 							</span>
 						</button>
 					{/each}
 				</div>
 			</div>
-		{:else if goMode && selectedHub}
+		{:else if !searchOpen && goMode && selectedHub}
 			<div
-				class="sheet-in pointer-events-auto max-h-[calc(100dvh-14.5rem)] w-full overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+				class="sheet-in pointer-events-auto max-h-[min(56dvh,calc(100dvh-13.5rem))] w-full overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
 			>
-				<div class="flex items-start justify-between gap-2">
+				<div class="flex items-center justify-between gap-2">
 					<div class="min-w-0">
-						<div
-							class="text-xs font-semibold tracking-wide uppercase {selectedHub.kind === 'station'
-								? 'text-amber-400'
-								: 'text-violet-300'}"
-						>
-							Classifica per arrivo a {selectedHub.shortName}
+						<div class="text-base leading-tight font-semibold tracking-tight">
+							Migliori bus per {selectedHub.shortName}
 						</div>
-						<div class="mt-0.5 text-base leading-tight font-semibold tracking-tight">
-							Arrivi prima con questi bus
-						</div>
+						<div class="mt-0.5 text-xs text-neutral-400">Ordinati per orario di arrivo</div>
 					</div>
+					{#if goPlan?.options.length}
+						<span
+							class="shrink-0 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300"
+						>
+							Più veloce
+						</span>
+					{/if}
 				</div>
 
-				<div class="mt-2.5 flex flex-col gap-1.5">
+				<div class="mt-3 flex flex-col gap-2">
 					{#if loadingGo && !goPlan}
 						{#each [0, 1, 2] as i (i)}
 							<div
-								class="flex h-15 items-center gap-2.5 rounded-xl border border-white/10 bg-white/4 px-2.5"
+								class="flex h-16 items-center gap-3 rounded-xl border border-white/10 bg-white/4 px-3"
 							>
-								<span class="size-7 shrink-0 rounded-lg bg-white/10 motion-safe:animate-pulse"
+								<span class="size-9 shrink-0 rounded-lg bg-white/10 motion-safe:animate-pulse"
 								></span>
-								<div class="grow space-y-1.5">
+								<div class="grow space-y-2">
 									<span class="block h-3.5 w-36 rounded bg-white/10 motion-safe:animate-pulse"
 									></span>
 									<span class="block h-3 w-28 rounded bg-white/10 motion-safe:animate-pulse"></span>
 								</div>
-								<span class="h-4 w-14 rounded bg-white/10 motion-safe:animate-pulse"></span>
+								<span class="h-4 w-12 rounded bg-white/10 motion-safe:animate-pulse"></span>
 							</div>
 						{/each}
 					{:else if goPlan?.options.length}
-						{#each goPlan.options.slice(0, 5) as opt, i (opt.id)}
+						{@const visibleOptions = showAllGo ? goPlan.options : goPlan.options.slice(0, 3)}
+						{#each visibleOptions as opt, i (opt.id)}
 							{@const chosen = selectedOption?.id === opt.id}
 							<button
 								type="button"
 								aria-pressed={chosen}
-								class="grid w-full cursor-pointer grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors {chosen
+								class="flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition-colors {chosen
 									? 'border-white/35 bg-white/10'
-									: 'border-white/8 bg-white/4 hover:bg-white/7'}"
+									: i === 0
+										? 'border-emerald-400/30 bg-emerald-400/[0.06] hover:bg-emerald-400/10'
+										: 'border-white/10 bg-white/4 hover:bg-white/8'}"
 								onclick={() => {
 									selectedOptionId = opt.id;
 									if (goPlan) fitOptionBounds(goPlan, opt);
 								}}
 							>
 								<span
-									class="grid size-8 shrink-0 place-items-center rounded-lg text-sm font-bold text-white"
+									class="grid size-9 shrink-0 place-items-center rounded-lg text-sm font-bold text-white"
 									style:background-color={opt.routeColor}
 								>
 									{opt.routeName}
 								</span>
-								<span class="min-w-0">
-									<span class="flex items-center gap-1.5 text-sm font-semibold text-white">
-										<span class="truncate">Da {opt.boardStop.name}</span>
-										{#if opt.boardStop.walkMinutes > 0}
-											<span
-												class="inline-flex shrink-0 items-center gap-0.5 text-xs font-normal text-neutral-300 tabular-nums"
-											>
-												<Footprints class="size-3 text-sky-300" />{opt.boardStop.walkMinutes}′
-											</span>
-										{/if}
-									</span>
-									<span class="mt-0.5 flex items-center gap-1.5 text-xs text-neutral-400">
-										{#if i === 0}
-											<span
-												class="shrink-0 rounded bg-emerald-400/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-emerald-300 uppercase"
-											>
-												Più veloce
-											</span>
-										{/if}
-										<span class="truncate">
-											→ {opt.dropStop.name}{opt.dropStop.walkMinutes > 0
-												? ` (+${opt.dropStop.walkMinutes}′)`
-												: ''}
+								<span class="min-w-0 grow space-y-1">
+									<span class="flex items-baseline justify-between gap-2">
+										<span class="truncate text-sm font-semibold text-white">
+											Da {opt.boardStop.name}
+										</span>
+										<span class="shrink-0 text-sm font-bold text-white tabular-nums">
+											<span class="mr-1 text-[11px] font-normal text-neutral-400">
+												arr.
+											</span>{opt.arrivalTime}
 										</span>
 									</span>
-								</span>
-								<span class="shrink-0 text-right tabular-nums">
-									<span class="block text-sm font-bold text-white">
-										<span class="mr-1 text-[11px] font-normal text-neutral-400">
-											arr.
-										</span>{opt.arrivalTime}
-									</span>
-									<span
-										class="mt-0.5 inline-flex items-center justify-end gap-1 text-xs {opt.live
-											? opt.stale
-												? 'text-amber-300'
-												: 'text-sky-300'
-											: 'text-neutral-400'}"
-									>
-										{#if opt.live}
+									<span class="flex items-center justify-between gap-2 text-xs">
+										<span class="truncate text-neutral-400">→ {opt.dropStop.name}</span>
+										<span class="flex shrink-0 items-center gap-2 tabular-nums">
+											{#if opt.boardStop.walkMinutes > 0}
+												<span class="inline-flex items-center gap-0.5 text-neutral-300">
+													<Footprints class="size-3 text-sky-300" />{opt.boardStop.walkMinutes}′
+												</span>
+											{/if}
 											<span
-												class="size-1.5 rounded-full {opt.stale ? 'bg-amber-400' : 'bg-sky-400'}"
-											></span>
-										{/if}
-										{opt.departureMinutes === 0
-											? 'In arrivo'
-											: `tra ${fmtMin(opt.departureMinutes)}`}
+												class="inline-flex items-center gap-1 {opt.live
+													? opt.stale
+														? 'text-amber-300'
+														: 'text-sky-300'
+													: 'text-neutral-400'}"
+											>
+												{#if opt.live}
+													<span
+														class="size-1.5 rounded-full {opt.stale
+															? 'bg-amber-400'
+															: 'bg-sky-400'}"
+													></span>
+												{/if}
+												{opt.departureMinutes === 0
+													? 'In arrivo'
+													: `tra ${fmtMin(opt.departureMinutes)}`}
+											</span>
+										</span>
 									</span>
 								</span>
 							</button>
 						{/each}
+						{#if !showAllGo && goPlan.options.length > 3}
+							<button
+								type="button"
+								class="w-full cursor-pointer rounded-xl py-1.5 text-center text-xs font-medium text-neutral-300 transition-colors hover:bg-white/5 hover:text-white"
+								onclick={() => (showAllGo = true)}
+							>
+								Mostra altre {goPlan.options.length - 3} corse
+							</button>
+						{/if}
 					{:else if goPlan}
 						<div class="rounded-xl border border-white/10 bg-white/4 p-3 text-xs text-neutral-300">
 							Nessuna corsa diretta raggiungibile ora dalle fermate vicine.
