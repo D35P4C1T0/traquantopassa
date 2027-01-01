@@ -170,7 +170,7 @@ async function auditLayout(
 			'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), summary',
 		);
 
-		const hasMapSheet = Boolean(document.querySelector('.sheet-in'));
+		const hasMapSheet = Boolean(document.querySelector('[data-map-sheet]'));
 		for (const el of controls) {
 			if (isHiddenOrInert(el)) continue;
 			// Skip MapLibre's internal hidden/compact attribution controls.
@@ -510,7 +510,7 @@ test('map UI flow: worker loads, bus pins stay anchored on zoom, sheets do not o
 	const locateBox = (await page
 		.getByRole('button', { name: 'Centra sulla mia posizione' })
 		.boundingBox())!;
-	const sheetBox = (await page.locator('.sheet-in').boundingBox())!;
+	const sheetBox = (await page.locator('[data-map-sheet]').boundingBox())!;
 	expect(locateBox.y + locateBox.height).toBeLessThanOrEqual(sheetBox.y + 1);
 	await auditLayout(page, '/mappa bus sheet open @ 320px', { checkVerticalFit: true });
 	await busSheetClose.click();
@@ -568,21 +568,21 @@ test('map UI flow: worker loads, bus pins stay anchored on zoom, sheets do not o
 	const stopLocateBox = (await page
 		.getByRole('button', { name: 'Centra sulla mia posizione' })
 		.boundingBox())!;
-	const stopSheetBox = (await page.locator('.sheet-in').boundingBox())!;
+	const stopSheetBox = (await page.locator('[data-map-sheet]').boundingBox())!;
 	expect(stopLocateBox.y + stopLocateBox.height).toBeLessThanOrEqual(stopSheetBox.y + 1);
 	await auditLayout(page, '/mappa stop sheet open @ 390px', { checkVerticalFit: true });
 
 	// Also verify stop sheet + locate button + top HUD stay non-overlapping at narrow 320x568
 	await page.setViewportSize({ width: 320, height: 568 });
 	const topHudBottom = await page
-		.locator('.bar-in')
+		.locator('[data-map-bar]')
 		.last()
 		.boundingBox()
 		.then((b) => (b ? b.y + b.height : 0));
 	const narrowLocate = (await page
 		.getByRole('button', { name: 'Centra sulla mia posizione' })
 		.boundingBox())!;
-	const narrowSheet = (await page.locator('.sheet-in').boundingBox())!;
+	const narrowSheet = (await page.locator('[data-map-sheet]').boundingBox())!;
 	expect(topHudBottom).toBeLessThanOrEqual(narrowLocate.y + 1);
 	expect(narrowLocate.y + narrowLocate.height).toBeLessThanOrEqual(narrowSheet.y + 1);
 	await auditLayout(page, '/mappa stop sheet open @ 320px', { checkVerticalFit: true });
@@ -772,7 +772,7 @@ test('map Vai a mode: grouped UNI & Stazione FS picker, arrival ranking, non-ove
 
 		// Select Povo -> ranked arrival sheet opens with no overlap
 		await page.getByRole('button', { name: 'Povo', exact: true }).click();
-		await expect(page.getByText('Più veloce', { exact: true })).toBeVisible();
+		await expect(page.getByText('Migliori bus per Povo', { exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: /14:28/ })).toHaveAttribute(
 			'aria-pressed',
 			'true',
@@ -782,7 +782,7 @@ test('map Vai a mode: grouped UNI & Stazione FS picker, arrival ranking, non-ove
 		const locateBox = (await page
 			.getByRole('button', { name: 'Centra sulla mia posizione' })
 			.boundingBox())!;
-		const sheetBox = (await page.locator('.sheet-in').boundingBox())!;
+		const sheetBox = (await page.locator('[data-map-sheet]').boundingBox())!;
 		expect(locateBox.y + locateBox.height).toBeLessThanOrEqual(sheetBox.y + 1);
 		await auditLayout(page, `/mappa Vai a Povo ranked @ ${vp.name}`, { checkVerticalFit: true });
 
@@ -832,7 +832,7 @@ test('map Vai a mode: grouped UNI & Stazione FS picker, arrival ranking, non-ove
 		.getByRole('listbox')
 		.getByRole('button', { name: /Povo · Polo Fabio Ferrari/ })
 		.click();
-	await expect(page.getByText('Più veloce', { exact: true })).toBeVisible();
+	await expect(page.getByText('Migliori bus per Povo', { exact: true })).toBeVisible();
 	await auditLayout(page, '/mappa search hub -> Vai a @ 320px', { checkVerticalFit: true });
 
 	health.assertClean();

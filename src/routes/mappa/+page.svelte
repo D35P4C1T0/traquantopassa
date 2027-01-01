@@ -7,7 +7,6 @@
 	import {
 		ArrowLeft,
 		BusFront,
-		ChevronRight,
 		Compass,
 		Footprints,
 		GraduationCap,
@@ -1173,17 +1172,18 @@
 	<div
 		class="pointer-events-none absolute inset-x-0 top-0 z-10 mx-auto flex max-w-[600px] flex-col gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]"
 	>
-		<div class="flex items-center gap-2 max-[360px]:gap-1.5">
+		<div class="flex items-center gap-2">
 			<a
 				href={resolve('/')}
 				aria-label="Torna a Le mie fermate"
-				class="pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full bg-neutral-950/85 text-white no-underline shadow-lg ring-1 ring-white/15 backdrop-blur-md hover:bg-neutral-900 max-[360px]:size-10"
+				class="pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full border border-white/15 bg-background/95 text-white no-underline hover:bg-card max-[360px]:size-10"
 			>
 				<ArrowLeft class="size-5 text-amber-400" />
 			</a>
 			{#if searchOpen}
 				<div
-					class="bar-in pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-neutral-950/92 pr-1.5 pl-3.5 shadow-lg ring-1 ring-white/25 backdrop-blur-md max-[360px]:min-h-10"
+					data-map-bar
+					class="pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-white/20 bg-background/95 pr-1.5 pl-4 max-[360px]:min-h-10"
 				>
 					<Search class="size-4 shrink-0 text-neutral-400" />
 					<input
@@ -1203,7 +1203,7 @@
 					<button
 						type="button"
 						aria-label="Chiudi ricerca"
-						class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-white/10 text-neutral-200 transition-colors hover:bg-white/15 hover:text-white"
+						class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-neutral-300 transition-colors duration-150 hover:bg-white/10 hover:text-white"
 						onclick={closeSearch}
 					>
 						<X class="size-4" />
@@ -1211,10 +1211,8 @@
 				</div>
 			{:else if goMode && selectedHub}
 				<div
-					class="bar-in pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-neutral-950/90 pr-1.5 pl-4 shadow-lg ring-1 backdrop-blur-md max-[360px]:min-h-10 {selectedHub.kind ===
-					'station'
-						? 'ring-amber-400/60'
-						: 'ring-violet-400/60'}"
+					data-map-bar
+					class="pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-white/15 bg-background/95 pr-1.5 pl-4 max-[360px]:min-h-10"
 				>
 					{#if selectedHub.kind === 'station'}
 						<TrainFront class="size-4 shrink-0 text-amber-400" />
@@ -1227,7 +1225,7 @@
 					<button
 						type="button"
 						aria-label="Cambia destinazione"
-						class="ml-auto grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-white/10 text-neutral-200 transition-colors hover:bg-white/15 hover:text-white"
+						class="ml-auto grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-neutral-300 transition-colors duration-150 hover:bg-white/10 hover:text-white"
 						onclick={clearHub}
 					>
 						<X class="size-4" />
@@ -1237,15 +1235,15 @@
 				<div
 					role="group"
 					aria-label="Filtra per mezzo di trasporto"
-					class="pointer-events-auto grid flex-1 grid-cols-3 gap-1 rounded-full bg-neutral-950/85 p-1 text-xs font-medium shadow-lg ring-1 ring-white/15 backdrop-blur-md sm:text-sm"
+					class="pointer-events-auto grid flex-1 grid-cols-3 gap-1 rounded-full border border-white/15 bg-background/95 p-1 text-xs font-medium sm:text-sm"
 				>
 					<button
 						type="button"
 						aria-pressed={!goMode && (modeFilter === 'bus' || activeLine !== null)}
-						class="flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 transition-colors max-[360px]:min-h-8 {!goMode &&
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 transition-colors duration-150 max-[360px]:min-h-8 {!goMode &&
 						(modeFilter === 'bus' || activeLine !== null)
-							? 'bg-teal-300/20 text-teal-300 ring-1 ring-teal-300/60'
-							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
+							? 'bg-secondary text-white'
+							: 'text-neutral-400 hover:text-white'}"
 						onclick={() => {
 							if (activeLine) {
 								selectedLineId = null;
@@ -1260,10 +1258,10 @@
 					<button
 						type="button"
 						aria-pressed={!goMode && modeFilter === 'train'}
-						class="flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 transition-colors max-[360px]:min-h-8 {!goMode &&
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 transition-colors duration-150 max-[360px]:min-h-8 {!goMode &&
 						modeFilter === 'train'
-							? 'bg-amber-400/20 text-amber-400 ring-1 ring-amber-400/60'
-							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
+							? 'bg-secondary text-white'
+							: 'text-neutral-400 hover:text-white'}"
 						onclick={() => toggleMode('train')}
 					>
 						<TrainFront class="size-3.5 shrink-0 text-amber-400 sm:size-4" />Treni
@@ -1271,9 +1269,9 @@
 					<button
 						type="button"
 						aria-pressed={goMode}
-						class="flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 transition-colors max-[360px]:min-h-8 {goMode
-							? 'bg-violet-400/20 text-violet-300 ring-1 ring-violet-400/60'
-							: 'text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						class="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 transition-colors duration-150 max-[360px]:min-h-8 {goMode
+							? 'bg-secondary text-white'
+							: 'text-neutral-400 hover:text-white'}"
 						onclick={enterGoMode}
 					>
 						<Compass class="size-3.5 shrink-0 text-violet-300 sm:size-4" />Vai a
@@ -1284,58 +1282,43 @@
 				<button
 					type="button"
 					aria-label="Cerca sulla mappa"
-					class="pointer-events-auto grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-neutral-950/85 text-neutral-200 shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-neutral-900 hover:text-white max-[360px]:size-10"
+					class="pointer-events-auto grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border border-white/15 bg-background/95 text-neutral-200 transition-colors duration-150 hover:bg-card hover:text-white max-[360px]:size-10"
 					onclick={openSearch}
 				>
-					<Search class="size-4.5" />
+					<Search class="size-4" />
 				</button>
 			{/if}
 		</div>
 
 		{#if searchOpen && searchQuery.trim()}
 			<div
+				data-map-bar
 				role="listbox"
 				aria-label="Risultati ricerca mappa"
-				class="bar-in pointer-events-auto max-h-64 overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/94 p-1.5 text-white shadow-2xl backdrop-blur-md"
+				class="pointer-events-auto max-h-64 divide-y divide-white/10 overflow-y-auto rounded-2xl border border-white/15 bg-background/95 px-2 text-white"
 			>
 				{#each searchResults as hit (hit.kind + ':' + hit.id)}
 					<button
 						type="button"
-						class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/8"
+						class="flex w-full cursor-pointer items-center gap-3 px-2 py-2.5 text-left transition-colors duration-150 hover:bg-white/5"
 						onclick={() => pickSearchHit(hit)}
 					>
-						<span
-							class="grid size-8 shrink-0 place-items-center rounded-lg {hit.kind === 'hub'
-								? hit.station
-									? 'bg-amber-400/18 text-amber-400'
-									: 'bg-violet-400/18 text-violet-300'
-								: hit.train
-									? 'bg-amber-400/15 text-amber-400'
-									: 'bg-teal-300/15 text-teal-300'}"
-						>
-							{#if hit.kind === 'hub'}
-								{#if hit.station}
-									<TrainFront class="size-4" />
-								{:else}
-									<GraduationCap class="size-4" />
-								{/if}
-							{:else if hit.train}
-								<TrainFront class="size-4" />
+						{#if hit.kind === 'hub'}
+							{#if hit.station}
+								<TrainFront class="size-4 shrink-0 text-amber-400" />
 							{:else}
-								<BusFront class="size-4" />
+								<GraduationCap class="size-4 shrink-0 text-violet-300" />
 							{/if}
-						</span>
+						{:else if hit.train}
+							<TrainFront class="size-4 shrink-0 text-amber-400" />
+						{:else}
+							<BusFront class="size-4 shrink-0 text-teal-300" />
+						{/if}
 						<span class="min-w-0 grow">
 							<span class="block truncate text-sm font-medium text-white">{hit.name}</span>
 							<span class="block truncate text-xs text-neutral-400">{hit.sub}</span>
 						</span>
-						{#if hit.kind === 'hub'}
-							<span
-								class="shrink-0 rounded-full bg-violet-400/15 px-2 py-0.5 text-[11px] font-semibold text-violet-200"
-							>
-								Vai a
-							</span>
-						{:else if hit.routes.length}
+						{#if hit.kind === 'stop' && hit.routes.length}
 							<span class="flex shrink-0 items-center gap-1">
 								{#each hit.routes.slice(0, 3) as rid (rid)}
 									{@const line = lineById.get(rid)}
@@ -1352,29 +1335,25 @@
 						{/if}
 					</button>
 				{:else}
-					<div class="px-3 py-2.5 text-xs text-neutral-400">Nessuna fermata o sede trovata.</div>
+					<div class="px-2 py-3 text-xs text-neutral-400">Nessuna fermata o sede trovata.</div>
 				{/each}
 			</div>
 		{:else if !searchOpen && goMode && selectedHub}
-			<div class="bar-in flex flex-wrap items-center gap-2">
+			<div data-map-bar class="flex flex-wrap items-center gap-2">
 				<div
 					role="status"
-					class="pointer-events-auto flex w-fit items-center gap-2 rounded-full bg-neutral-950/85 px-3 py-1.5 text-xs font-medium text-neutral-200 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+					class="pointer-events-auto flex w-fit items-center gap-2 rounded-full border border-white/15 bg-background/95 px-3 py-1.5 text-xs font-medium text-neutral-200"
 				>
 					{#if loadingGo && !goPlan}
 						Ricerca bus per {selectedHub.shortName}…
 					{:else if goPlan}
-						<span class="live-signal size-2 rounded-full bg-sky-400"></span>
-						{goPlan.boardStops.length === 1
-							? '1 fermata vicina'
-							: `${goPlan.boardStops.length} fermate vicine`}
-						· {goOrigin?.gps ? 'GPS' : 'Centro mappa'}
+						<span>{goOrigin?.gps ? 'Dalla tua posizione' : 'Dal centro mappa'}</span>
 					{/if}
 				</div>
 				{#if mapMovedSincePlan && !goOrigin?.gps}
 					<button
 						type="button"
-						class="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-sky-400/20 px-3 py-1.5 text-xs font-semibold text-sky-200 shadow-lg ring-1 ring-sky-400/50 backdrop-blur-md transition-colors hover:bg-sky-400/30"
+						class="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-secondary px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-accent"
 						onclick={() => {
 							const c = map?.getCenter();
 							if (!c) return;
@@ -1388,9 +1367,10 @@
 			</div>
 		{:else if !searchOpen && !goMode && modeFilter !== 'train' && data.lines.length}
 			<div
+				data-map-bar
 				role="group"
 				aria-label="Filtra per linea autobus"
-				class="bar-in line-strip pointer-events-auto flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-neutral-950/80 p-1.5 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+				class="line-strip pointer-events-auto flex items-center gap-2 overflow-x-auto rounded-xl border border-white/15 bg-background/95 p-2"
 			>
 				{#each data.lines as line (line.id)}
 					{@const active = selectedLineId === line.id}
@@ -1399,8 +1379,8 @@
 						aria-pressed={active}
 						title="{line.name} - {line.longName}"
 						style:background-color={line.color}
-						class="grid h-8 min-w-8 shrink-0 cursor-pointer place-items-center rounded-lg px-2 text-sm font-bold text-white transition-all duration-150 active:scale-95 {active
-							? 'scale-105 ring-2 ring-white'
+						class="grid h-8 min-w-8 shrink-0 cursor-pointer place-items-center rounded-lg px-2 text-sm font-bold text-white transition-opacity duration-150 {active
+							? 'ring-2 ring-white'
 							: activeLine
 								? 'opacity-45 hover:opacity-85'
 								: 'opacity-90 hover:opacity-100'}"
@@ -1414,11 +1394,12 @@
 
 		{#if !searchOpen && progressBar}
 			<div
-				class="bar-in pointer-events-auto relative overflow-hidden rounded-xl bg-neutral-950/85 px-3 py-1.5 text-xs text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+				data-map-bar
+				class="pointer-events-auto relative overflow-hidden rounded-xl border border-white/15 bg-background/95 px-3 py-2 text-xs text-white"
 			>
 				<div class="flex items-center gap-2">
 					<span
-						class="grid size-4.5 shrink-0 place-items-center rounded text-[10px] font-bold text-white"
+						class="grid size-5 shrink-0 place-items-center rounded text-[11px] font-bold text-white"
 						style:background-color={progressBar.color}
 					>
 						{progressBar.routeName}
@@ -1440,7 +1421,7 @@
 				</div>
 				<div class="absolute inset-x-0 bottom-0 h-[3px] bg-white/10">
 					<div
-						class="h-full transition-[width] duration-500"
+						class="h-full transition-[width] duration-300"
 						style:width="{progressBar.pct}%"
 						style:background-color={progressBar.color}
 					></div>
@@ -1448,8 +1429,9 @@
 			</div>
 		{:else if !searchOpen && activeLine}
 			<div
+				data-map-bar
 				role="status"
-				class="bar-in pointer-events-auto flex w-fit items-center gap-2 rounded-full bg-neutral-950/85 px-3 py-1.5 text-xs font-medium text-neutral-200 shadow-lg ring-1 ring-white/15 backdrop-blur-md"
+				class="pointer-events-auto flex w-fit items-center gap-2 rounded-full border border-white/15 bg-background/95 px-3 py-1.5 text-xs font-medium text-neutral-200"
 			>
 				{#if loadingRoute && routeLive?.routeId !== activeLine.id}
 					Caricamento linea {activeLine.name}…
@@ -1458,10 +1440,10 @@
 					{routeLive.vehicles.length === 1
 						? '1 bus in corsa'
 						: `${routeLive.vehicles.length} bus in corsa`}
+				{:else if routeLive?.nextDeparture}
+					Prossima partenza alle {routeLive.nextDeparture}
 				{:else}
-					Nessun bus in corsa{routeLive?.nextDeparture
-						? ` · Prossima alle ${routeLive.nextDeparture}`
-						: ''}
+					Nessun bus in corsa
 				{/if}
 			</div>
 		{/if}
@@ -1469,7 +1451,7 @@
 		{#if locationError || data.stale}
 			<div
 				role="status"
-				class="pointer-events-auto rounded-xl bg-neutral-950/90 px-3 py-2 text-xs text-amber-200 shadow-lg ring-1 ring-amber-400/30 backdrop-blur-md"
+				class="pointer-events-auto rounded-xl border border-amber-400/30 bg-background/95 px-3 py-2 text-xs text-amber-200"
 			>
 				{locationError || 'Elenco autobus non aggiornato.'}
 			</div>
@@ -1482,7 +1464,7 @@
 		<button
 			type="button"
 			aria-label="Centra sulla mia posizione"
-			class="pointer-events-auto grid size-12 cursor-pointer place-items-center rounded-full bg-neutral-950/90 text-sky-400 shadow-xl ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-neutral-900 {selected ||
+			class="pointer-events-auto grid size-12 cursor-pointer place-items-center rounded-full border border-white/15 bg-background/95 text-sky-400 transition-colors duration-150 hover:bg-card {selected ||
 			selectedBus ||
 			goMode
 				? ''
@@ -1494,7 +1476,8 @@
 
 		{#if selectedBus && trackedLine}
 			<div
-				class="sheet-in pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+				data-map-sheet
+				class="pointer-events-auto w-full rounded-2xl border border-white/15 bg-background/95 p-4 text-white"
 			>
 				<div class="flex items-start justify-between gap-3">
 					<div class="flex min-w-0 items-center gap-3">
@@ -1505,21 +1488,23 @@
 							{trackedLine.name}
 						</span>
 						<div class="min-w-0">
-							<div class="flex items-center gap-1.5 text-xs font-medium text-neutral-300">
+							<div class="flex items-center gap-2 text-xs font-medium text-neutral-300">
 								<span
 									class="size-2 rounded-full {selectedBus.stale
 										? 'bg-amber-400'
 										: 'live-signal bg-sky-400'}"
 								></span>
-								{selectedBus.vehicleId ? `Bus ${selectedBus.vehicleId}` : 'In tempo reale'} ·
-								{selectedBus.delay === 0
-									? 'In orario'
-									: selectedBus.delay > 0
-										? `+${selectedBus.delay} min`
-										: `${selectedBus.delay} min`}
+								<span>{selectedBus.vehicleId ? `Bus ${selectedBus.vehicleId}` : 'In corsa'}</span>
+								<span class="text-neutral-400">
+									{selectedBus.delay === 0
+										? 'In orario'
+										: selectedBus.delay > 0
+											? `+${selectedBus.delay} min`
+											: `${selectedBus.delay} min`}
+								</span>
 							</div>
 							<div class="mt-0.5 text-lg leading-tight font-semibold tracking-tight wrap-anywhere">
-								→ {selectedBus.headsign}
+								{selectedBus.headsign}
 							</div>
 						</div>
 					</div>
@@ -1532,22 +1517,23 @@
 						<X class="size-5" />
 					</Button>
 				</div>
-				<div class="mt-2.5 text-sm text-neutral-300">
+				<div class="mt-3 text-sm text-neutral-300">
 					Tra <strong class="font-medium text-white">{selectedBus.fromStop}</strong> e
 					<strong class="font-medium text-white">{selectedBus.toStop}</strong>
 				</div>
 				<div class="mt-1 text-xs text-neutral-400">
-					Posizione stimata · {timeAgo(selectedBus.lastUpdatedAt, Date.now(), 'appena ricevuta')}
+					Aggiornata {timeAgo(selectedBus.lastUpdatedAt, Date.now(), 'proprio ora')}
 				</div>
 			</div>
 		{:else if !searchOpen && goMode && !selectedHub}
 			<div
-				class="sheet-in pointer-events-auto w-full rounded-2xl border border-white/15 bg-neutral-950/92 p-3.5 text-white shadow-2xl backdrop-blur-md"
+				data-map-sheet
+				class="pointer-events-auto w-full rounded-2xl border border-white/15 bg-background/95 p-4 text-white"
 			>
 				<div class="flex items-center justify-between gap-2">
-					<div class="text-sm font-semibold tracking-tight text-neutral-200">Vai a</div>
+					<div class="text-sm font-semibold text-neutral-200">Vai a</div>
 					<Button variant="ghost" size="icon" aria-label="Chiudi Vai a" onclick={enterGoMode}>
-						<X class="size-4.5" />
+						<X class="size-4" />
 					</Button>
 				</div>
 				<div class="mt-2 grid grid-cols-2 gap-2">
@@ -1555,24 +1541,15 @@
 						<button
 							type="button"
 							title="{hub.name} · {hub.subtitle}"
-							class="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors active:scale-[0.98] {hub.kind ===
-							'station'
-								? 'border-amber-400/35 bg-amber-400/12 hover:bg-amber-400/20'
-								: 'border-white/10 bg-white/5 hover:border-violet-400/45 hover:bg-violet-400/14'}"
+							class="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl bg-card px-3 py-2 text-left transition-colors duration-150 hover:bg-accent"
 							onclick={() => selectHub(hub.id)}
 						>
-							<span
-								class="grid size-7 shrink-0 place-items-center rounded-lg {hub.kind === 'station'
-									? 'bg-amber-400/20 text-amber-400'
-									: 'bg-violet-400/20 text-violet-300'}"
-							>
-								{#if hub.kind === 'station'}
-									<TrainFront class="size-4" />
-								{:else}
-									<GraduationCap class="size-4" />
-								{/if}
-							</span>
-							<span class="min-w-0 truncate text-sm font-semibold text-white">
+							{#if hub.kind === 'station'}
+								<TrainFront class="size-4 shrink-0 text-amber-400" />
+							{:else}
+								<GraduationCap class="size-4 shrink-0 text-violet-300" />
+							{/if}
+							<span class="min-w-0 truncate text-sm font-medium text-white">
 								{hub.shortName}
 							</span>
 						</button>
@@ -1581,31 +1558,18 @@
 			</div>
 		{:else if !searchOpen && goMode && selectedHub}
 			<div
-				class="sheet-in pointer-events-auto max-h-[min(56dvh,calc(100dvh-13.5rem))] w-full overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+				data-map-sheet
+				class="pointer-events-auto max-h-[min(56dvh,calc(100dvh-13.5rem))] w-full overflow-y-auto rounded-2xl border border-white/15 bg-background/95 p-4 text-white"
 			>
-				<div class="flex items-center justify-between gap-2">
-					<div class="min-w-0">
-						<div class="text-base leading-tight font-semibold tracking-tight">
-							Migliori bus per {selectedHub.shortName}
-						</div>
-						<div class="mt-0.5 text-xs text-neutral-400">Ordinati per orario di arrivo</div>
-					</div>
-					{#if goPlan?.options.length}
-						<span
-							class="shrink-0 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300"
-						>
-							Più veloce
-						</span>
-					{/if}
+				<div class="text-base leading-tight font-semibold tracking-tight">
+					Migliori bus per {selectedHub.shortName}
 				</div>
 
-				<div class="mt-3 flex flex-col gap-2">
+				<div class="mt-3 divide-y divide-white/10 border-t border-white/10">
 					{#if loadingGo && !goPlan}
 						{#each [0, 1, 2] as i (i)}
-							<div
-								class="flex h-16 items-center gap-3 rounded-xl border border-white/10 bg-white/4 px-3"
-							>
-								<span class="size-9 shrink-0 rounded-lg bg-white/10 motion-safe:animate-pulse"
+							<div class="flex h-16 items-center gap-3">
+								<span class="size-8 shrink-0 rounded-lg bg-white/10 motion-safe:animate-pulse"
 								></span>
 								<div class="grow space-y-2">
 									<span class="block h-3.5 w-36 rounded bg-white/10 motion-safe:animate-pulse"
@@ -1617,23 +1581,21 @@
 						{/each}
 					{:else if goPlan?.options.length}
 						{@const visibleOptions = showAllGo ? goPlan.options : goPlan.options.slice(0, 3)}
-						{#each visibleOptions as opt, i (opt.id)}
+						{#each visibleOptions as opt (opt.id)}
 							{@const chosen = selectedOption?.id === opt.id}
 							<button
 								type="button"
 								aria-pressed={chosen}
-								class="flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition-colors {chosen
-									? 'border-white/35 bg-white/10'
-									: i === 0
-										? 'border-emerald-400/30 bg-emerald-400/[0.06] hover:bg-emerald-400/10'
-										: 'border-white/10 bg-white/4 hover:bg-white/8'}"
+								class="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-3 text-left transition-colors duration-150 {chosen
+									? 'bg-white/10'
+									: 'hover:bg-white/5'}"
 								onclick={() => {
 									selectedOptionId = opt.id;
 									if (goPlan) fitOptionBounds(goPlan, opt);
 								}}
 							>
 								<span
-									class="grid size-9 shrink-0 place-items-center rounded-lg text-sm font-bold text-white"
+									class="grid size-8 shrink-0 place-items-center rounded-lg text-sm font-bold text-white"
 									style:background-color={opt.routeColor}
 								>
 									{opt.routeName}
@@ -1643,18 +1605,18 @@
 										<span class="truncate text-sm font-semibold text-white">
 											Da {opt.boardStop.name}
 										</span>
-										<span class="shrink-0 text-sm font-bold text-white tabular-nums">
-											<span class="mr-1 text-[11px] font-normal text-neutral-400">
+										<span class="shrink-0 text-sm font-semibold text-white tabular-nums">
+											<span class="mr-1 text-xs font-normal text-neutral-400">
 												arr.
 											</span>{opt.arrivalTime}
 										</span>
 									</span>
 									<span class="flex items-center justify-between gap-2 text-xs">
-										<span class="truncate text-neutral-400">→ {opt.dropStop.name}</span>
+										<span class="truncate text-neutral-400">{opt.dropStop.name}</span>
 										<span class="flex shrink-0 items-center gap-2 tabular-nums">
 											{#if opt.boardStop.walkMinutes > 0}
-												<span class="inline-flex items-center gap-0.5 text-neutral-300">
-													<Footprints class="size-3 text-sky-300" />{opt.boardStop.walkMinutes}′
+												<span class="inline-flex items-center gap-1 text-neutral-300">
+													<Footprints class="size-3 text-neutral-400" />{opt.boardStop.walkMinutes}′
 												</span>
 											{/if}
 											<span
@@ -1683,21 +1645,21 @@
 						{#if !showAllGo && goPlan.options.length > 3}
 							<button
 								type="button"
-								class="w-full cursor-pointer rounded-xl py-1.5 text-center text-xs font-medium text-neutral-300 transition-colors hover:bg-white/5 hover:text-white"
+								class="w-full cursor-pointer py-2.5 text-center text-xs font-medium text-neutral-300 transition-colors duration-150 hover:text-white"
 								onclick={() => (showAllGo = true)}
 							>
 								Mostra altre {goPlan.options.length - 3} corse
 							</button>
 						{/if}
 					{:else if goPlan}
-						<div class="rounded-xl border border-white/10 bg-white/4 p-3 text-xs text-neutral-300">
+						<div class="py-3 text-xs text-neutral-300">
 							Nessuna corsa diretta raggiungibile ora dalle fermate vicine.
 							{#if selectedHub.stops.length}
-								<div class="mt-2 flex flex-wrap gap-1.5">
+								<div class="mt-2 flex flex-wrap gap-2">
 									{#each selectedHub.stops as stop (stop.code)}
 										<a
 											href={resolve('/[stop]', { stop: stop.slug })}
-											class="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-xs font-medium text-white no-underline hover:bg-white/15"
+											class="inline-flex items-center rounded-lg bg-secondary px-2.5 py-1 text-xs font-medium text-white no-underline hover:bg-accent"
 										>
 											{stop.name}
 										</a>
@@ -1715,15 +1677,14 @@
 						data-nav-title={selectedOption.boardStop.name}
 						class="mt-3 w-full"
 					>
-						Orari {selectedOption.boardStop.name} (Linea {selectedOption.routeName})<ChevronRight
-							class="size-4"
-						/>
+						Orari {selectedOption.boardStop.name} (Linea {selectedOption.routeName})
 					</Button>
 				{/if}
 			</div>
 		{:else if selected}
 			<div
-				class="sheet-in pointer-events-auto max-h-[calc(100dvh-14.5rem)] w-full overflow-y-auto rounded-2xl border border-white/15 bg-neutral-950/92 p-4 text-white shadow-2xl backdrop-blur-md"
+				data-map-sheet
+				class="pointer-events-auto max-h-[calc(100dvh-14.5rem)] w-full overflow-y-auto rounded-2xl border border-white/15 bg-background/95 p-4 text-white"
 			>
 				<div class="flex items-start justify-between gap-3">
 					<div class="min-w-0">
@@ -1864,9 +1825,9 @@
 						: resolve('/[stop]', { stop: selected.slug }) +
 							(activeLine ? `?linea=${encodeURIComponent(activeLine.name)}` : '')}
 					data-nav-title={selected.name}
-					class="mt-2.5 w-full"
+					class="mt-3 w-full"
 				>
-					Vedi orari<ChevronRight class="size-4" />
+					Vedi orari
 				</Button>
 			</div>
 		{/if}

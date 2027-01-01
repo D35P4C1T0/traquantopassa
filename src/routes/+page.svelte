@@ -466,9 +466,7 @@
 						>
 							{@render transport()}
 							<span class="grow {rowNameClass}">{name}</span>
-							<ChevronRight
-								class="size-4 shrink-0 text-neutral-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-neutral-300"
-							/>
+							<ChevronRight class="size-4 shrink-0 text-neutral-500" />
 						</a>
 					{:else}
 						<div class="flex items-center gap-4 p-4">
@@ -562,54 +560,45 @@
 	</Button>
 	{#if data.stale}<Notice title="Elenco autobus non aggiornato">Riprova tra poco.</Notice>{/if}
 </main>
-<nav aria-label="Esplora orari" class="mt-7">
+<nav aria-label="Esplora orari" class="mt-8">
 	<h2 class="border-b border-neutral-600 pb-2 text-base font-medium text-neutral-400">
 		Tutti gli orari
 	</h2>
 	<a
 		href={resolve('/autobus')}
-		class="group flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
+		class="flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
 	>
 		<span class="grid w-12 shrink-0 place-items-center text-teal-300">
 			<BusFront class="size-6" />
 		</span>
-		<span class="min-w-0 grow">
-			<span class="block text-xl leading-tight font-medium tracking-tight text-white">Autobus</span>
-			<span class="mt-0.5 block text-sm text-neutral-400">Tutte le fermate</span>
+		<span class="min-w-0 grow text-xl leading-tight font-medium tracking-tight text-white">
+			Autobus
 		</span>
-		<ChevronRight
-			class="size-4 shrink-0 text-neutral-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-neutral-300"
-		/>
+		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
 	</a>
 	<a
 		href={resolve('/treni')}
-		class="group flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
+		class="flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
 	>
 		<span class="grid w-12 shrink-0 place-items-center text-amber-400">
 			<TrainFront class="size-6" />
 		</span>
-		<span class="min-w-0 grow">
-			<span class="block text-xl leading-tight font-medium tracking-tight text-white">Treni</span>
-			<span class="mt-0.5 block text-sm text-neutral-400">Tutte le stazioni</span>
+		<span class="min-w-0 grow text-xl leading-tight font-medium tracking-tight text-white">
+			Treni
 		</span>
-		<ChevronRight
-			class="size-4 shrink-0 text-neutral-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-neutral-300"
-		/>
+		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
 	</a>
 	<a
 		href={resolve('/mappa')}
-		class="group flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
+		class="flex items-center gap-3 border-b border-white/15 py-4 no-underline transition-colors duration-150 hover:bg-white/5"
 	>
 		<span class="grid w-12 shrink-0 place-items-center text-sky-400">
 			<MapPin class="size-6" />
 		</span>
-		<span class="min-w-0 grow">
-			<span class="block text-xl leading-tight font-medium tracking-tight text-white">Mappa</span>
-			<span class="mt-0.5 block text-sm text-neutral-400">Fermate e stazioni intorno a te</span>
+		<span class="min-w-0 grow text-xl leading-tight font-medium tracking-tight text-white">
+			Mappa
 		</span>
-		<ChevronRight
-			class="size-4 shrink-0 text-neutral-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-neutral-300"
-		/>
+		<ChevronRight class="size-4 shrink-0 text-neutral-500" />
 	</a>
 </nav>
 <FooterNavigation className="mt-4 text-base!" isBus={false} />
@@ -646,38 +635,38 @@
 			<div
 				role="group"
 				aria-label="Filtra per mezzo di trasporto"
-				class="mt-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-black/30 p-1 text-sm font-medium ring-1 ring-white/10"
+				class="mt-3 grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-black/30 p-1 text-sm font-medium ring-1 ring-white/10"
 			>
 				<button
 					type="button"
 					aria-pressed={modeFilter === 'bus'}
-					class="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring {modeFilter ===
+					class="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring {modeFilter ===
 					'bus'
-						? 'bg-teal-300/15 text-teal-300 ring-1 ring-teal-300/60'
-						: 'text-neutral-400 hover:bg-white/5 hover:text-white'}"
+						? 'bg-secondary text-white'
+						: 'text-neutral-400 hover:text-white'}"
 					onclick={() => toggleMode('bus')}
 				>
-					<BusFront class="size-4.5 text-teal-300" />Autobus
+					<BusFront class="size-4 text-teal-300" />Autobus
 				</button>
 				<button
 					type="button"
 					aria-pressed={modeFilter === 'train'}
-					class="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring {modeFilter ===
+					class="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring {modeFilter ===
 					'train'
-						? 'bg-amber-400/15 text-amber-400 ring-1 ring-amber-400/60'
-						: 'text-neutral-400 hover:bg-white/5 hover:text-white'}"
+						? 'bg-secondary text-white'
+						: 'text-neutral-400 hover:text-white'}"
 					onclick={() => toggleMode('train')}
 				>
-					<TrainFront class="size-4.5 text-amber-400" />Treni
+					<TrainFront class="size-4 text-amber-400" />Treni
 				</button>
 			</div>
-			<div class="mt-2 flex shrink-0 flex-wrap items-center gap-1.5 text-xs font-medium">
+			<div class="mt-2 flex shrink-0 flex-wrap items-center gap-2 text-xs font-medium">
 				<div class="relative">
 					<select
 						aria-label="Ordina per"
 						value={sortBy}
 						onchange={(e) => selectSort(e.currentTarget.value as 'name' | 'distance' | 'code')}
-						class="h-8 cursor-pointer appearance-none rounded-lg border border-white/10 bg-black/30 pr-7 pl-2.5 text-xs font-medium text-neutral-200 outline-none focus-visible:border-amber-400"
+						class="h-8 cursor-pointer appearance-none rounded-lg border border-white/12 bg-black/30 pr-7 pl-2.5 text-xs font-medium text-neutral-200 outline-none focus-visible:border-amber-400"
 					>
 						<option value="name">Nome</option>
 						<option value="distance">Distanza</option>
@@ -689,10 +678,10 @@
 					type="button"
 					aria-label="Inverti ordine"
 					aria-pressed={sortDir === 'desc'}
-					class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 transition-colors focus-visible:ring-2 focus-visible:ring-ring {sortDir ===
+					class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring {sortDir ===
 					'desc'
-						? 'border-amber-400/50 bg-amber-400/15 text-amber-400'
-						: 'border-white/10 bg-black/30 text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						? 'border-white/25 bg-secondary text-white'
+						: 'border-white/12 bg-black/30 text-neutral-300 hover:text-white'}"
 					onclick={() => {
 						sortDir = sortDir === 'asc' ? 'desc' : 'asc';
 						resetScroll();
@@ -715,13 +704,13 @@
 								? '0–9'
 								: '9–0'}
 				</button>
-				<div class="ml-auto flex items-center gap-1.5">
+				<div class="ml-auto flex items-center gap-2">
 					<button
 						type="button"
 						aria-pressed={onlyFavorites}
-						class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 transition-colors focus-visible:ring-2 focus-visible:ring-ring {onlyFavorites
-							? 'border-amber-400/50 bg-amber-400/15 text-amber-400'
-							: 'border-white/10 bg-black/30 text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring {onlyFavorites
+							? 'border-white/25 bg-secondary text-white'
+							: 'border-white/12 bg-black/30 text-neutral-300 hover:text-white'}"
 						onclick={() => {
 							onlyFavorites = !onlyFavorites;
 							resetScroll();
@@ -732,9 +721,9 @@
 					<button
 						type="button"
 						aria-pressed={hideAdded}
-						class="inline-flex h-8 cursor-pointer items-center rounded-lg border px-2 transition-colors focus-visible:ring-2 focus-visible:ring-ring {hideAdded
-							? 'border-teal-300/50 bg-teal-300/15 text-teal-300'
-							: 'border-white/10 bg-black/30 text-neutral-300 hover:bg-white/5 hover:text-white'}"
+						class="inline-flex h-8 cursor-pointer items-center rounded-lg border px-2 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring {hideAdded
+							? 'border-white/25 bg-secondary text-white'
+							: 'border-white/12 bg-black/30 text-neutral-300 hover:text-white'}"
 						onclick={() => {
 							hideAdded = !hideAdded;
 							resetScroll();
@@ -790,7 +779,7 @@
 	onclose={() => (modal = null)}
 	bind:this={styleDialog}
 	aria-labelledby="style-title"
-	class="dialog-pop m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
+	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
 >
 	{#if modal === 'style'}
 		{@render dialogHeader('style-title', 'Icona e colore', () => styleDialog.close())}
@@ -826,7 +815,7 @@
 					onclick={() => setColor(name)}
 				>
 					<span
-						class="grid size-8 place-items-center rounded-full text-black transition-transform duration-150 hover:scale-110 active:scale-95"
+						class="grid size-8 place-items-center rounded-full text-black"
 						style:background-color={color}
 					>
 						{#if accent(selected.id) === color}<Check class="size-5" />{/if}
@@ -857,7 +846,7 @@
 	onclose={() => (modal = null)}
 	bind:this={renameDialog}
 	aria-labelledby="rename-title"
-	class="dialog-pop m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
+	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
 >
 	{#if modal === 'rename'}
 		{@render dialogHeader('rename-title', 'Rinomina fermata', () => renameDialog.close())}
@@ -889,7 +878,7 @@
 	onclose={() => (modal = null)}
 	bind:this={deleteDialog}
 	aria-labelledby="delete-title"
-	class="dialog-pop m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
+	class="m-auto w-80 max-w-[95vw] rounded-xl border border-white/10 bg-neutral-900 p-4 text-white backdrop:bg-black/65"
 >
 	{#if modal === 'delete'}
 		{@render dialogHeader('delete-title', 'Rimuovi fermata', () => deleteDialog.close())}

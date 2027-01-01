@@ -261,7 +261,7 @@
 				{#if 'routeName' in item}{@render busRow(item)}{:else}{@render trainRow(item)}{/if}
 			</Button>
 			{#if open}
-				<div class="trip-detail pt-1 pb-3">
+				<div class="pt-1 pb-3">
 					<div class="rounded-lg border border-neutral-700 bg-neutral-800">
 						{#if 'routeName' in item}{@render busDetail(item)}{:else}{@render trainDetail(
 								item,

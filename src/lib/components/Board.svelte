@@ -60,7 +60,6 @@
 	);
 	let showListSkeleton = $state(false);
 	let listFading = $state(false);
-	let listReveal = $state(false);
 	let wasListSkeleton = false;
 	$effect(() => {
 		if (!switchingTab) {
@@ -74,19 +73,13 @@
 		if (showListSkeleton) {
 			wasListSkeleton = true;
 			listFading = false;
-			listReveal = false;
 			return;
 		}
 		if (!wasListSkeleton) return;
 		wasListSkeleton = false;
 		listFading = true;
-		listReveal = true;
-		const fadeTimer = setTimeout(() => (listFading = false), 430);
-		const revealTimer = setTimeout(() => (listReveal = false), 650);
-		return () => {
-			clearTimeout(fadeTimer);
-			clearTimeout(revealTimer);
-		};
+		const fadeTimer = setTimeout(() => (listFading = false), 160);
+		return () => clearTimeout(fadeTimer);
 	});
 	const activeDeparture = $derived(
 		switchingTab ? navigating.to?.params?.departures !== 'arrivi' : (station?.isDeparture ?? true),
@@ -202,7 +195,7 @@
 </header>
 
 {#if !expired}
-	<main class="relative" class:stop-reveal={listReveal}>
+	<main class="relative">
 		{#if showListSkeleton}
 			<Skeleton kind="train" />
 		{:else if station}
@@ -212,7 +205,7 @@
 				<div
 					role="group"
 					aria-label="Filtra per linea autobus"
-					class="mt-3 flex flex-wrap items-center gap-1.5"
+					class="mt-3 flex flex-wrap items-center gap-2"
 				>
 					{#each busLines as line (line.name)}
 						{@const active = selectedLine === line.name}
@@ -220,8 +213,8 @@
 							type="button"
 							aria-pressed={active}
 							style:background-color={line.color}
-							class="grid h-8 min-w-8 cursor-pointer place-items-center rounded-lg px-2 text-sm font-bold text-white transition-all duration-150 active:scale-95 {active
-								? 'scale-105 ring-2 ring-white'
+							class="grid h-8 min-w-8 cursor-pointer place-items-center rounded-lg px-2 text-sm font-bold text-white transition-opacity duration-150 {active
+								? 'ring-2 ring-white'
 								: selectedLine
 									? 'opacity-40 hover:opacity-85'
 									: 'opacity-90 hover:opacity-100'}"

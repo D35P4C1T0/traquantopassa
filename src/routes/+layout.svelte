@@ -29,27 +29,12 @@
 
 	let navHint = $state({ title: '', paired: false });
 	let fromMap = $state(false);
-	let pageEnter = $state(false);
 	const isBoardRoute = (id: string | null | undefined) =>
 		id === '/[stop]' || id === '/treni/[station]/[[departures]]';
 
 	afterNavigate(({ from, to }) => {
 		if (from?.route.id === '/mappa' && isBoardRoute(to?.route.id)) fromMap = true;
 		else if (!isBoardRoute(to?.route.id)) fromMap = false;
-		if (
-			from &&
-			to &&
-			to.route.id !== '/mappa' &&
-			!reveal &&
-			!(
-				from.route.id === '/treni/[station]/[[departures]]' &&
-				to.route.id === '/treni/[station]/[[departures]]' &&
-				from.params?.station === to.params?.station
-			)
-		) {
-			pageEnter = true;
-			setTimeout(() => (pageEnter = false), 190);
-		}
 	});
 
 	const sameStationTab = $derived(
@@ -68,7 +53,6 @@
 	});
 	let showSkeleton = $state(false);
 	let fading = $state<SkeletonSnap | null>(null);
-	let reveal = $state<{ title: boolean } | null>(null);
 	let lastShown: SkeletonSnap | null = null;
 	$effect(() => {
 		if (!loadingKind) {
@@ -87,7 +71,6 @@
 				departure: navigating.to?.params?.departures !== 'arrivi',
 			};
 			fading = null;
-			reveal = null;
 			return;
 		}
 		if (!lastShown) return;
@@ -95,13 +78,8 @@
 		lastShown = null;
 		if (prev.kind === 'directory') return;
 		fading = prev;
-		reveal = { title: !prev.title && prev.kind !== 'home' };
-		const fadeTimer = setTimeout(() => (fading = null), 430);
-		const revealTimer = setTimeout(() => (reveal = null), 650);
-		return () => {
-			clearTimeout(fadeTimer);
-			clearTimeout(revealTimer);
-		};
+		const fadeTimer = setTimeout(() => (fading = null), 160);
+		return () => clearTimeout(fadeTimer);
 	});
 	const activeRoute = $derived(
 		showSkeleton && navigating.to ? navigating.to.route.id : page.route.id,
@@ -277,11 +255,9 @@
 		<Button
 			variant="plain"
 			href={backToMap ? resolve('/mappa') : resolve('/')}
-			class="group mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-neutral-300 no-underline hover:text-white"
+			class="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-neutral-300 no-underline hover:text-white"
 		>
-			<ArrowLeft
-				class="size-4 text-amber-400 transition-transform duration-150 group-hover:-translate-x-0.5"
-			/>{backToMap ? 'Mappa' : 'Le mie fermate'}
+			<ArrowLeft class="size-4 text-amber-400" />{backToMap ? 'Mappa' : 'Le mie fermate'}
 		</Button>
 	{/if}
 	{#if showSkeleton && loadingKind}
@@ -293,12 +269,7 @@
 			false,
 		)}
 	{:else}
-		<div
-			class="relative"
-			class:page-enter={pageEnter}
-			class:stop-reveal={Boolean(reveal)}
-			class:stop-reveal-title={Boolean(reveal?.title)}
-		>
+		<div class="relative">
 			{@render children?.()}
 			{#if fading}
 				<div aria-hidden="true" class="skeleton-out pointer-events-none absolute inset-x-0 top-0">
